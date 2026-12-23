@@ -58,6 +58,8 @@ class Check:
 
 
 def verify_run(run: Run) -> list[Check]:
+	if run.doc.status == "Uninstalled":
+		return verify_cleanup(run)
 	company = run.doc.company
 	if not (company and frappe.db.exists("Company", company)):
 		return [Check("company exists", False, f"{company!r} not found")]
@@ -87,6 +89,33 @@ def verify_run(run: Run) -> list[Check]:
 			)
 		checks.extend(result if isinstance(result, list) else [result])
 	return checks
+
+
+def verify_cleanup(run) -> list[Check]:
+	from osduo_demo_gen.uninstall import replaced
+	from osduo_demo_gen.uninstall.tier_a import VOUCHER_ROWS
+
+	residual = []
+	records = run.records(states=("Deleted",))
+	for row in records:
+		if row.ref_name and not replaced(row) and frappe.db.exists(row.ref_doctype, row.ref_name):
+			residual.append(f"{row.ref_doctype} {row.ref_name}")
+	vouchers = {}
+	for row in records:
+		if row.ref_name and frappe.get_meta(row.ref_doctype).is_submittable and not replaced(row):
+			vouchers.setdefault(row.ref_doctype, set()).add(row.ref_name)
+	unsettled = []
+	for ledger, type_field, name_field in VOUCHER_ROWS:
+		if not frappe.db.table_exists(ledger):
+			continue
+		for doctype, names in vouchers.items():
+			count = frappe.db.count(ledger, {type_field: doctype, name_field: ["in", sorted(names)]})
+			if count:
+				unsettled.append(f"{ledger}: {count} rows for {doctype}")
+	return [
+		Check("removed registry records are absent", not residual, ", ".join(residual[:5]) or f"{len(records)} records checked"),
+		Check("removed vouchers have no linked ledger rows", not unsettled, ", ".join(unsettled) or "no residual rows"),
+	]
 
 
 def check_plan(ctx) -> list[Check]:

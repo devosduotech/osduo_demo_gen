@@ -54,6 +54,16 @@ def outside_references(doc, run_docs: set) -> list[str]:
 	refs = get_linked_docs(doc) + get_dynamic_linked_docs(doc)
 	ledger_fields = {dt: (type_field, no_field) for dt, type_field, no_field in VOUCHER_ROWS}
 	external = set()
+	if doc.doctype not in ledger_fields:
+		# Frappe excludes several activity/attachment types from its link
+		# checks. Preserve manually attached material rather than cascading it.
+		for doctype, filters in (
+			("Comment", {"reference_doctype": doc.doctype, "reference_name": doc.name, "comment_type": "Comment"}),
+			("ToDo", {"reference_type": doc.doctype, "reference_name": doc.name}),
+			("File", {"attached_to_doctype": doc.doctype, "attached_to_name": doc.name}),
+		):
+			if related := frappe.db.exists(doctype, filters):
+				external.add(f"{doctype} {related}")
 	for row in refs:
 		doctype, name = row["reference_doctype"], row["reference_docname"]
 		if doctype in IGNORED_REFERENCES or (doctype, name) in run_docs:
@@ -184,6 +194,7 @@ def remove_transactions(run, log=print) -> list[tuple]:
 	kept = []
 	removed = 0
 	from osduo_demo_gen.progress import Progress
+	from osduo_demo_gen.uninstall import replaced
 
 	records = [
 		rec
@@ -198,6 +209,8 @@ def remove_transactions(run, log=print) -> list[tuple]:
 			run.set_record_state(rec.name, "Deleted")
 			continue
 		try:
+			if replaced(rec):
+				raise LinkExistsError("a newer record now uses this registered name")
 			remove_transaction(doctype, name, run_docs, stock)
 			if stock.earliest:
 				run.update_params(removal_stock=[

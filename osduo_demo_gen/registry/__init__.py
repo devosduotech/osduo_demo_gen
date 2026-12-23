@@ -226,7 +226,7 @@ class Run:
 		return frappe.get_all(
 			"Demo Data Record",
 			filters={"run": self.name, "state": ["in", states]},
-			fields=["name", "seq", "plan_key", "ref_doctype", "ref_name", "state"],
+			fields=["name", "seq", "plan_key", "ref_doctype", "ref_name", "state", "creation"],
 			order_by=f"seq {'desc' if reverse else 'asc'}",
 		)
 

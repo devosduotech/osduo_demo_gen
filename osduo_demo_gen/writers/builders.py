@@ -249,6 +249,8 @@ def _price_list(doc, w):
 		doc.buying_price_list = w.buying_price_list
 	if doc.meta.has_field("currency"):
 		doc.currency = frappe.get_cached_value("Company", w.company, "default_currency")
+		if doc.meta.has_field("price_list_currency"):
+			doc.price_list_currency = doc.currency
 
 
 def _lines(lines, w, date_field=None, when=None, warehouse=None):
@@ -350,7 +352,10 @@ def purchase_order(p, w, pd):
 	if p.get("material_request"):
 		make_purchase_order = mapper("erpnext.stock.doctype.material_request.material_request", "make_purchase_order")
 
-		doc = make_purchase_order(p.material_request)
+		target = frappe.get_doc({"doctype": "Purchase Order", "company": w.company, "supplier": p.supplier})
+		_price_list(target, w)
+		_dated(target, pd)
+		doc = make_purchase_order(p.material_request, target_doc=target)
 		doc.supplier = p.supplier
 		rates = {line["item"]: line["rate"] for line in p.lines}
 		for row in doc.items:

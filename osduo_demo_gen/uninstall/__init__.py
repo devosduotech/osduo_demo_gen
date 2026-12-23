@@ -1,5 +1,7 @@
 """Backed-up cleanup from the ownership registry."""
 
+from pathlib import Path
+
 import frappe
 
 from osduo_demo_gen.coordinator import DemoDataError
@@ -13,6 +15,11 @@ def owned_records(run):
 	return [r for r in run.records(states=OWNED_STATES, reverse=True) if r.ref_name and r.ref_doctype]
 
 
+def replaced(record):
+	created = frappe.db.get_value(record.ref_doctype, record.ref_name, "creation")
+	return bool(created and record.creation and created > record.creation)
+
+
 def preview(run):
 	from collections import Counter
 
@@ -20,6 +27,14 @@ def preview(run):
 	owned_names = {(r.ref_doctype, r.ref_name) for r in owned}
 	conflicts = []
 	for r in owned:
+		if replaced(r):
+			conflicts.append(f"{r.ref_doctype} {r.ref_name}: a newer record now uses this registered name")
+			continue
+		if r.ref_doctype in ("Customer", "Supplier") and frappe.db.exists(r.ref_doctype, r.ref_name):
+			try:
+				check_party_children(r.ref_doctype, r.ref_name, owned_names)
+			except frappe.LinkExistsError as e:
+				conflicts.append(f"{r.ref_doctype} {r.ref_name}: {e}")
 		if r.ref_doctype == "Company" or not frappe.get_meta(r.ref_doctype).is_submittable:
 			continue
 		if frappe.db.exists(r.ref_doctype, r.ref_name):
@@ -56,7 +71,7 @@ def uninstall_run(run, log=print):
 	if conflicts:
 		raise DemoDataError("Removal blocked by external references:\n" + "\n".join(conflicts[:20]))
 	backup = new_backup(ignore_files=True, ignore_conf=True, force=True)
-	if not backup.backup_path_db:
+	if not backup.backup_path_db or not Path(backup.backup_path_db).is_file() or not Path(backup.backup_path_db).stat().st_size:
 		raise DemoDataError("Removal requires a successful database backup.")
 	log(f"Database backup: {backup.backup_path_db}")
 	run.set_status("Uninstalling", error="")
@@ -119,6 +134,9 @@ def delete_registered(run, log):
 	party_children = []
 	for rec in records:
 		doctype, name = rec.ref_doctype, rec.ref_name
+		if replaced(rec):
+			skipped.append(f"{doctype} {name}: a newer record now uses this registered name.")
+			continue
 		if not frappe.db.exists(doctype, name):
 			run.set_record_state(rec.name, "Deleted")
 		elif doctype == "Company":
@@ -134,10 +152,9 @@ def delete_registered(run, log):
 					raise frappe.LinkExistsError("Active accounting entries use this fiscal year.")
 				if doctype in ("Customer", "Supplier"):
 					check_party_children(doctype, name, owned)
-				if doctype in ("Item", "Warehouse"):
-					references = outside_references(frappe.get_doc(doctype, name), owned)
-					if references:
-						raise frappe.LinkExistsError("Referred to by " + ", ".join(references[:3]))
+				references = outside_references(frappe.get_doc(doctype, name), owned)
+				if references:
+					raise frappe.LinkExistsError("Referred to by " + ", ".join(references[:3]))
 				frappe.delete_doc(doctype, name, ignore_permissions=True)
 				run.set_record_state(rec.name, "Deleted")
 			except frappe.ValidationError as e:
@@ -168,7 +185,7 @@ def check_party_children(doctype, name, owned):
 		child = frappe.get_doc(link.parenttype, link.parent)
 		references = get_linked_docs(child) + get_dynamic_linked_docs(child)
 		if len(child.links) != 1 or any(
-			(row["reference_doctype"], row["reference_docname"]) != (doctype, name) for row in references
+			(row["reference_doctype"], row["reference_docname"]) not in owned for row in references
 		):
 			raise frappe.LinkExistsError(f"{link.parenttype} {link.parent} has references outside this party.")
 

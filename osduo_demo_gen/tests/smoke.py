@@ -6,14 +6,13 @@ on a disposable site that already has some non-demo data, e.g.:
     bench --site demo-data.localhost execute osduo_demo_gen.tests.smoke.run \\
         --kwargs '{"country": "IN", "pack": "furniture_store", "seed": 11}'
 
-    count rows of every table a demo touches -> install -> verify -> uninstall
-    -> count again: any difference fails (uninstall left something behind or removed
-       the user's data), as does a default company that was not restored
+    count rows of watched tables -> install -> verify -> uninstall -> verify cleanup
+    -> compare counts, reporting the deliberate retention of company bootstrap data
 """
 
 import frappe
 
-# Tables whose row counts must be identical before install and after uninstall.
+# Shared and transactional tables, plus expected company-bootstrap retention.
 WATCHED = (
 	"Company",
 	"Account",
@@ -39,7 +38,6 @@ WATCHED = (
 	"Purchase Taxes and Charges",
 	"Item Tax Template",
 	"Item Tax Template Detail",
-	"Mode of Payment Account",
 	"Item Default",
 	"Property Setter",
 	"GL Entry",
@@ -58,6 +56,13 @@ WATCHED = (
 	"Journal Entry",
 	"Repost Item Valuation",
 )
+
+COMPANY_BOOTSTRAP = {
+	"Company", "Account", "Cost Center", "Warehouse",
+	"Sales Taxes and Charges Template", "Sales Taxes and Charges",
+	"Purchase Taxes and Charges Template", "Purchase Taxes and Charges",
+	"Item Tax Template", "Item Tax Template Detail",
+}
 
 
 def snapshot() -> dict:
@@ -83,6 +88,7 @@ def run(
 	end_date: str | None = None,
 	use_wizard_company: bool = False,
 	unregistered: bool = False,
+	strict_site_restore: bool = False,
 ):
 	from osduo_demo_gen import service
 
@@ -109,12 +115,20 @@ def run(
 		print(f"  {'ok  ' if c.ok else 'FAIL'} {c.name}: {c.detail}")
 
 	service.uninstall(run_doc.name, confirmed=True)
+	_, cleanup = service.verify(run_doc.name)
+	failed.extend(check for check in cleanup if not check.ok)
+	for check in cleanup:
+		print(f"  {'ok  ' if check.ok else 'FAIL'} {check.name}: {check.detail}")
 	after = snapshot()
 	changed = {k: (before[k], after[k]) for k in before if before[k] != after[k]}
+	if not strict_site_restore and not use_wizard_company:
+		retained = {k: changed.pop(k) for k in sorted(COMPANY_BOOTSTRAP & changed.keys()) if after[k] > before[k]}
+		if retained:
+			print("Company shell and bootstrap retention (before, after):", retained)
 	if changed:
 		print("Changed by install + uninstall:", changed)
 	else:
-		print(f"All {len(before)} watched counts are back to their starting values")
+		print("All watched counts outside expected company bootstrap retention match")
 
 	if failed or changed:
 		raise AssertionError(

@@ -59,13 +59,16 @@ class TestExecution(UnitTestCase):
 
 	def test_detects_abandoned_generation_and_removal(self):
 		rows = [frappe._dict(name="A", status="Running"), frappe._dict(name="B", status="Uninstalling")]
+		generation, removal = Mock(), Mock()
 		with (
 			patch("osduo_demo_gen.registry.active_runs", return_value=rows),
-			patch("osduo_demo_gen.registry.Run", side_effect=[Mock(), Mock()]) as run_cls,
+			patch("osduo_demo_gen.registry.Run", side_effect=[generation, removal]) as run_cls,
 		):
 			with coordinator.site_lock():
 				coordinator.recover_abandoned()
 			self.assertEqual([call.args[0] for call in run_cls.call_args_list], ["A", "B"])
+			self.assertEqual(generation.set_status.call_args.args, ("Interrupted",))
+			self.assertEqual(removal.set_status.call_args.args, ("Removal Failed",))
 
 	def test_authorization_and_integrations_are_hard_refusals(self):
 		with patch.dict(frappe.conf, {"osduo_demo_gen_enabled": 0}, clear=False):

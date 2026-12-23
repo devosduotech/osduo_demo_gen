@@ -63,6 +63,8 @@ class TestPageJobs(UnitTestCase):
 		self.assertEqual(live.get("status"), "done", live.get("error"))
 		self.assertEqual(live.get("action"), "uninstall")
 		self.assertEqual(frappe.db.get_value("Demo Data Run", run.name, "status"), "Uninstalled")
+		checks = api.verify(run.name)["checks"]
+		self.assertTrue(all(check["ok"] for check in checks), checks)
 
 	def test_a_failure_is_reported_not_raised(self):
 		if not frappe.conf.get("osduo_demo_gen_enabled"):
