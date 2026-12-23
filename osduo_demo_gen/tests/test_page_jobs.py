@@ -6,6 +6,12 @@ the registry. It commits (an install always does) and removes what it created, l
 the smoke test.
 """
 
+from importlib.util import find_spec
+from unittest import SkipTest
+
+if not find_spec("frappe"):
+	raise SkipTest("requires an authorized ERPNext site")
+
 import frappe
 from frappe.tests import UnitTestCase
 
@@ -29,6 +35,8 @@ class TestNeedsForce(UnitTestCase):
 
 class TestPageJobs(UnitTestCase):
 	def test_install_and_uninstall_jobs(self):
+		if not frappe.conf.get("osduo_demo_gen_enabled"):
+			self.skipTest("requires an authorized ERPNext site")
 		if active_runs():
 			self.skipTest("a demo run is installed on this site; the test needs none")
 		jobs.set_live({"action": "install", "status": "queued", "user": frappe.session.user, "lines": []}, publish=False)
@@ -57,6 +65,8 @@ class TestPageJobs(UnitTestCase):
 		self.assertEqual(frappe.db.get_value("Demo Data Run", run.name, "status"), "Uninstalled")
 
 	def test_a_failure_is_reported_not_raised(self):
+		if not frappe.conf.get("osduo_demo_gen_enabled"):
+			self.skipTest("requires an authorized ERPNext site")
 		jobs.install_job(country="XX", size="small", seed=1, force=True)
 		live = jobs.get_live()
 		self.assertEqual(live.get("status"), "failed")

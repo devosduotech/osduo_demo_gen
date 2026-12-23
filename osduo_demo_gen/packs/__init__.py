@@ -12,6 +12,7 @@ problem with its path, not just the first.
 
 import copy
 import os
+import re
 import string
 
 import yaml
@@ -42,25 +43,27 @@ def list_packs(include_abstract: bool = False) -> list[dict]:
 	    default_pack  for a country's base pack: its default concrete pack
 	"""
 	packs = []
-	for filename in sorted(os.listdir(PACK_DIR)):
-		if filename.endswith(".yaml"):
-			pack_id = filename[:-5]
-			raw = _read(pack_id)
-			if raw.get("abstract") and not include_abstract:
-				continue
-			merged = _resolve(pack_id, seen=())
-			packs.append(
-				{
-					"id": raw["id"],
-					"pack": merged.get("pack") or raw["id"],
-					"country": (merged.get("locale") or "IN").upper(),
-					"title": raw.get("title"),
-					"pack_version": raw.get("pack_version"),
-					"sizes": list(merged.get("sizes") or {}),
-					"abstract": bool(raw.get("abstract")),
-					"default_pack": raw.get("default_pack"),
-				}
-			)
+	from osduo_demo_gen.industry_catalog import profiles
+
+	pack_ids = {name[:-5] for name in os.listdir(PACK_DIR) if name.endswith(".yaml")} | set(profiles())
+	for pack_id in sorted(pack_ids):
+		raw = _read(pack_id)
+		if raw.get("abstract") and not include_abstract:
+			continue
+		merged = _resolve(pack_id, seen=())
+		packs.append(
+			{
+				"id": raw["id"],
+				"pack": merged.get("pack") or raw["id"],
+				"country": (merged.get("locale") or "IN").upper(),
+				"title": raw.get("title"),
+				"pack_version": raw.get("pack_version"),
+				"sizes": list(merged.get("sizes") or {}),
+				"abstract": bool(raw.get("abstract")),
+				"default_pack": raw.get("default_pack"),
+				"industry": raw.get("industry") or ("Retail" if "furniture" in pack_id else "Distribution"),
+			}
+		)
 	return packs
 
 
@@ -114,6 +117,12 @@ def load_pack(pack_id: str) -> dict:
 
 
 def _read(pack_id: str) -> dict:
+	from osduo_demo_gen.industry_catalog import expand, profiles
+
+	if not re.fullmatch(r"[a-z0-9_]+", pack_id):
+		raise PackError(pack_id, ["pack IDs may only contain lowercase letters, digits and underscores"])
+	if pack_id in profiles():
+		return expand(pack_id)
 	path = os.path.join(PACK_DIR, f"{pack_id}.yaml")
 	if not os.path.exists(path):
 		raise PackError(pack_id, [f"no pack file {path}"])
@@ -182,8 +191,46 @@ def validate_pack(pack: dict) -> list[str]:
 	if not pack.get("abstract"):
 		_validate_channels(e, pack.get("channels"))
 		_validate_catalog(e, pack.get("catalog"))
+		_validate_scenarios(e, pack.get("scenarios", {}), pack.get("company") or {})
 	locale.validate_pack(pack, lambda ok, path, message: _check(e, ok, path, message))
 	return e
+
+
+def _validate_scenarios(errors, scenarios, company):
+	from osduo_demo_gen.config import SCENARIO_MODULES
+
+	if not _check(errors, isinstance(scenarios, dict), "scenarios", "must be a mapping"):
+		return
+	_check(errors, not set(scenarios) - SCENARIO_MODULES.keys(), "scenarios", "unknown scenario")
+	_check(errors, "quality" not in scenarios or "manufacturing" in scenarios, "scenarios.quality", "needs manufacturing")
+	for key in ("crm", "quality"):
+		if key in scenarios:
+			_check(errors, _is_str(scenarios[key]), f"scenarios.{key}", "needs a label")
+	for key in ("projects", "retail"):
+		if key not in scenarios:
+			continue
+		values = scenarios[key]
+		if _check(errors, isinstance(values, list) and bool(values) and all(map(_is_str, values)), f"scenarios.{key}", "needs a list of names"):
+			_check(errors, len(set(values)) == len(values), f"scenarios.{key}", "names may not repeat")
+			if key == "retail":
+				_check(errors, set(values) <= set(company.get("warehouses", [])[1:]), "scenarios.retail", "uses non-primary pack warehouses")
+	if "manufacturing" in scenarios:
+		spec = scenarios["manufacturing"]
+		if _check(errors, isinstance(spec, dict) and _is_str(spec.get("product")), "scenarios.manufacturing", "needs a product"):
+			if "shelf_life_days" in spec:
+				_check(errors, _is_int(spec["shelf_life_days"], 1), "scenarios.manufacturing.shelf_life_days", "needs a positive integer")
+			materials = spec.get("materials")
+			if _check(errors, isinstance(materials, list) and len(materials) >= 2, "scenarios.manufacturing.materials", "needs at least two inputs"):
+				for row in materials:
+					ok = isinstance(row, list) and len(row) == 5
+					ok = ok and _is_str(row[0]) and str(row[1]).isdigit() and len(str(row[1])) in (6, 8)
+					ok = ok and all(_is_int(value, 1) for value in row[2:])
+					_check(errors, ok, "scenarios.manufacturing.materials", "needs [name, HSN, tax rate, unit cost, quantity]")
+	if "service" in scenarios:
+		spec = scenarios["service"]
+		ok = isinstance(spec, dict) and _is_str(spec.get("name")) and _is_int(spec.get("rate"), 1)
+		ok = ok and str(spec.get("sac")).isdigit() and len(str(spec["sac"])) == 6
+		_check(errors, ok, "scenarios.service", "needs name, six-digit SAC and positive rate")
 
 
 def _validate_company(e, company):

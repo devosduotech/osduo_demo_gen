@@ -134,6 +134,20 @@ STATE_ABBREVIATIONS = {
 # Other codes in common use (vehicle registration, older ISO) for the same states.
 STATE_ALIASES = {"CG": "Chhattisgarh", "OD": "Odisha", "TS": "Telangana", "UK": "Uttarakhand", "DD": "Dadra and Nagar Haveli and Daman and Diu", "DN": "Dadra and Nagar Haveli and Daman and Diu"}
 
+# GST state codes for the curated planner geography. The runtime acceptance suite
+# compares these against India Compliance, but planning does not import that app.
+STATE_NUMBERS = {
+	"Andaman and Nicobar Islands": "35", "Andhra Pradesh": "37", "Arunachal Pradesh": "12",
+	"Assam": "18", "Bihar": "10", "Chandigarh": "04", "Chhattisgarh": "22",
+	"Dadra and Nagar Haveli and Daman and Diu": "26", "Delhi": "07", "Goa": "30",
+	"Gujarat": "24", "Haryana": "06", "Himachal Pradesh": "02", "Jammu and Kashmir": "01",
+	"Jharkhand": "20", "Karnataka": "29", "Kerala": "32", "Ladakh": "38",
+	"Lakshadweep Islands": "31", "Madhya Pradesh": "23", "Maharashtra": "27", "Manipur": "14",
+	"Meghalaya": "17", "Mizoram": "15", "Nagaland": "13", "Odisha": "21", "Puducherry": "34",
+	"Punjab": "03", "Rajasthan": "08", "Sikkim": "11", "Tamil Nadu": "33", "Telangana": "36",
+	"Tripura": "16", "Uttar Pradesh": "09", "Uttarakhand": "05", "West Bengal": "19",
+}
+
 
 def _squash(name: str) -> str:
 	"""Compare names ignoring case, spaces and punctuation: "Tamilnadu" matches "Tamil Nadu"."""
@@ -142,18 +156,14 @@ def _squash(name: str) -> str:
 
 def resolve_state(value: str) -> str | None:
 	"""A state name from its name (any case or spacing), two-letter code (TN) or GST state code (33)."""
-	from india_compliance.gst_india.constants import INDIAN_STATES
-
 	text = value.strip()
-	by_name = {_squash(name): name for name in INDIAN_STATES}
+	by_name = {_squash(name): name for name in STATE_NUMBERS}
 	by_code = {code: name for name, code in STATE_ABBREVIATIONS.items()} | STATE_ALIASES
-	by_gst = {number: name for name, number in INDIAN_STATES.items()}
+	by_gst = {number: name for name, number in STATE_NUMBERS.items()}
 	return by_name.get(_squash(text)) or by_code.get(text.upper()) or by_gst.get(text.zfill(2) if text.isdigit() else text)
 
 
 def state_code(state: str) -> str:
-	from india_compliance.gst_india.constants import STATE_NUMBERS
-
 	return STATE_NUMBERS[state]
 
 

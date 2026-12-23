@@ -20,10 +20,9 @@ from datetime import date
 from typing import Any
 
 import frappe
-from frappe.utils import add_days, add_months
 
 from osduo_demo_gen import naming
-from osduo_demo_gen.dates import to_date
+from osduo_demo_gen.dates import date_range, to_date
 from osduo_demo_gen.locales import get_locale
 from osduo_demo_gen.registry import Run
 
@@ -33,10 +32,6 @@ DEMO_LABEL = "Fictional company created by the osduo_demo_gen app. All names, ta
 def rng_for(run: Run, purpose: str) -> random.Random:
 	"""A deterministic random stream per purpose, so adding one stream never shifts another."""
 	return random.Random(f"{run.params.seed}:{purpose}")
-
-
-def date_range(end_date: date, months: int) -> tuple[date, date]:
-	return to_date(add_days(add_months(end_date, -months), 1)), end_date
 
 
 def fiscal_year_starts(start: date, end: date, locale=None) -> list[date]:
@@ -103,8 +98,9 @@ def setup_company(run: Run, pack: dict) -> str:
 	)
 	supplies_store = (pack.get("supplies") or {}).get("warehouse")
 	for wh in pack["company"]["warehouses"] + ([supplies_store] if supplies_store else []):
-		if frappe.db.exists("Warehouse", f"{wh} - {abbr}"):
-			continue  # created with the company (e.g. Stores); the company owns it
+		if existing := frappe.db.exists("Warehouse", f"{wh} - {abbr}"):
+			run.note_reused(f"setup:warehouse:{wh}", "Warehouse", existing)
+			continue
 		run.ensure(
 			f"setup:warehouse:{wh}",
 			lambda wh=wh: frappe.get_doc(
@@ -151,11 +147,12 @@ def ensure_fiscal_year(run: Run, fy_start: date, company: str, locale=None):
 		filters={"year_start_date": fy_start, "year_end_date": fy_end},
 		fields=["name", "disabled"],
 	):
-		companies = frappe.get_all("Fiscal Year Company", {"parent": fy.name}, pluck="company")
+		companies = frappe.get_all("Fiscal Year Company", filters={"parent": fy.name}, pluck="company")
 		if companies and company not in companies:
 			continue  # another company's year
 		if fy.disabled:
 			frappe.throw(f"Fiscal Year {fy.name} is disabled; enable it or pick another --end-date")
+		run.note_reused(f"setup:fiscal-year:{fy_start.year}", "Fiscal Year", fy.name)
 		return
 	overlapping = frappe.get_all(
 		"Fiscal Year",
@@ -194,6 +191,7 @@ def ensure_price_lists(run: Run, company: str):
 		default = frappe.db.get_single_value(settings, f"{role}_price_list") or f"Standard {role.title()}"
 		if frappe.db.get_value("Price List", default, "currency") == currency:
 			chosen[role] = default
+			run.note_reused(f"setup:price-list:{role}", "Price List", default)
 			continue
 		name = f"Standard {role.title()} ({currency})"
 		if not frappe.db.exists("Price List", name):
@@ -203,6 +201,8 @@ def ensure_price_lists(run: Run, company: str):
 					{"doctype": "Price List", "price_list_name": name, "currency": currency, flag: 1, "enabled": 1}
 				).insert(ignore_permissions=True),
 			)
+		else:
+			run.note_reused(f"setup:price-list:{role}", "Price List", name)
 		chosen[role] = name
 	run.update_params(price_lists=chosen)
 
@@ -248,6 +248,8 @@ def setup_banking(run: Run, company: str, abbr: str, pack: dict):
 				f"setup:bank:{role}",
 				lambda b=bank_name: frappe.get_doc({"doctype": "Bank", "bank_name": b}).insert(ignore_permissions=True),
 			)
+		else:
+			run.note_reused(f"setup:bank:{role}", "Bank", bank_name)
 
 		def create_ledger(bank_name=bank_name, label=label):
 			name = _free_name(
@@ -300,6 +302,8 @@ def setup_banking(run: Run, company: str, abbr: str, pack: dict):
 					{"doctype": "Mode of Payment", "mode_of_payment": m, "type": "Bank", "enabled": 1}
 				).insert(ignore_permissions=True),
 			)
+		else:
+			run.note_reused(f"setup:mode-of-payment:{mode}", "Mode of Payment", mode)
 
 	# Record every change, so uninstall can undo it in a company that stays (wizard mode).
 	banking.update(accounts=accounts, bank_ledger=main, bank_account=accounts["main"]["bank_account"])

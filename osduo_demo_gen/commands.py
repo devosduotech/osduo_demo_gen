@@ -18,7 +18,6 @@ from frappe.commands import get_site, pass_context
 
 from osduo_demo_gen.packs import SIZES
 
-
 COUNTRY_HELP = 'Country of the demo (required): IN, US, AE or DE, or the name, e.g. India, "United States", UAE, Germany (case, spaces and hyphens ignored)'
 PACK_HELP = "Pack name (see list-packs). Default: the country's default pack"
 
@@ -106,7 +105,7 @@ def list_packs():
 	"--size",
 	default="medium",
 	show_default=True,
-	type=click.Choice(SIZES),
+	type=click.Choice((*SIZES, "custom")),
 	help="small: 3 months, about 300 documents, 1 min; medium: 12 months, about 1,200, 5 min; large: 24 months, about 19,000, 1-2 h",
 )
 @click.option("--seed", default=1, show_default=True, type=int, help="Same seed, same data")
@@ -133,6 +132,7 @@ def list_packs():
 	help="Confirm the existing-transaction or unregistered-tax warning",
 )
 @click.option("--verbose", is_flag=True, help="At the end, list what was created per doctype")
+@click.option("--dataset", help="JSON configuration: custom volumes, module and scenario lists")
 @pass_context
 def install(
 	context,
@@ -147,6 +147,7 @@ def install(
 	unregistered,
 	force,
 	verbose,
+	dataset,
 ):
 	"""Install demo data. Re-running the same command resumes an interrupted install."""
 	from osduo_demo_gen import service
@@ -165,6 +166,7 @@ def install(
 			log=_log,
 			unregistered=unregistered,
 			country=country,
+			dataset=dataset,
 		)
 		_log(f"{run.name} completed: {_documents(run.totals())} in {run.doc.company}{_took(run)}")
 		if verbose:
@@ -172,6 +174,26 @@ def install(
 		click.echo("Check it with: demo-gen verify. Remove it with: demo-gen uninstall.")
 
 	_run(context, go)
+
+
+@demo_gen.command("preview")
+@click.option("--country", required=True, help=COUNTRY_HELP)
+@click.option("--pack", help=PACK_HELP)
+@click.option("--size", default="small", type=click.Choice((*SIZES, "custom")))
+@click.option("--seed", default=1, type=int)
+@click.option("--end-date")
+@click.option("--home-state")
+@click.option("--demo-company-name", "company")
+@click.option("--unregistered", is_flag=True)
+@click.option("--dataset", help="JSON configuration: custom volumes, module and scenario lists")
+@pass_context
+def preview(context, **options):
+	"""Resolve dependencies and print the document plan summary without writing."""
+	import json
+
+	from osduo_demo_gen import service
+
+	_run(context, lambda: click.echo(json.dumps(service.preview(**options), indent=2)))
 
 
 @demo_gen.command("status")
@@ -367,10 +389,12 @@ def uninstall(context, run_name, yes, preview):
 	import json
 
 	from osduo_demo_gen import service
+	from osduo_demo_gen.coordinator import require_idle
 	from osduo_demo_gen.uninstall import preview as removal_preview
 
 	def go():
 		_no_page_job()
+		require_idle()
 		target = service.removal_run(run_name)
 		click.echo(json.dumps(removal_preview(target), indent=2))
 		if preview:

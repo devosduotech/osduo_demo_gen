@@ -4,6 +4,7 @@ import datetime as dt
 import re
 from random import Random
 
+
 class SnapshotError(Exception):
 	"""A refusal or failure with a message meant for the user."""
 
@@ -12,7 +13,7 @@ class SnapshotError(Exception):
 def parse_version(text: str) -> tuple[int, int, int]:
 	"""(major, minor, patch) from versions such as "16.54.0" or "1.0.0-beta.4"."""
 	numbers = [int(n) for n in re.findall(r"\d+", text or "")[:3]]
-	major, minor, patch = (numbers + [0, 0, 0])[:3]
+	major, minor, patch = [*numbers, 0, 0, 0][:3]
 	return major, minor, patch
 
 

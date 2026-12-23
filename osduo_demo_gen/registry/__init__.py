@@ -10,6 +10,7 @@ Every document the app creates goes through `Run.ensure`:
 import json
 import traceback
 from collections.abc import Callable
+from contextlib import contextmanager
 from typing import Any
 
 import frappe
@@ -24,6 +25,26 @@ ACTIVE_STATUSES = (*RESUMABLE_STATUSES, "Running", "Completed", "Uninstalling", 
 DONE_STATES = ("Created", "Submitted")
 # a plan key is satisfied by a document the run created or by an existing one it reused
 RESOLVED_STATES = (*DONE_STATES, "Cancelled", "Reused")
+
+
+@contextmanager
+def capture_side_effects():
+	key = "osduo_demo_gen_inserts"
+	state = set()
+	previous = frappe.flags.get(key)
+	frappe.flags[key] = state
+	try:
+		yield state
+	finally:
+		if previous is None:
+			frappe.flags.pop(key, None)
+		else:
+			frappe.flags[key] = previous
+
+
+def capture_insert(doc, method=None):
+	if (pending := frappe.flags.get("osduo_demo_gen_inserts")) is not None:
+		pending.add((doc.doctype, doc.name))
 
 
 def app_versions() -> dict:
@@ -151,6 +172,19 @@ class Run:
 				"error": (error or "")[:1000] or None,
 			}
 		).db_insert()
+
+	def note_reused(self, plan_key: str, doctype: str, name: str):
+		registered = frappe.db.exists("Demo Data Record", {
+			"run": self.name, "plan_key": plan_key, "ref_name": name, "state": ["in", RESOLVED_STATES],
+		})
+		if not registered:
+			self.record(plan_key, doctype, name, "Reused")
+
+	def record_side_effects(self, captured, parent):
+		for doctype, name in sorted(captured - {(parent.doctype, parent.name)}):
+			state = frappe.db.get_value(doctype, name, "docstatus")
+			if state is not None:
+				self.record(f"implicit:{doctype}:{name}", doctype, name, {0: "Created", 1: "Submitted", 2: "Cancelled"}[state])
 
 	def ensure(self, plan_key: str, create: Callable[[], "frappe.model.document.Document"]) -> str:
 		"""Run `create` once per plan key; return the created (or previously created) document name.

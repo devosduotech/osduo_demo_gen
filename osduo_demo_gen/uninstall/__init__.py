@@ -26,6 +26,16 @@ def preview(run):
 			refs = outside_references(frappe.get_doc(r.ref_doctype, r.ref_name), owned_names)
 			if refs:
 				conflicts.append(f"{r.ref_doctype} {r.ref_name}: {', '.join(refs[:3])}")
+	if run.doc.company:
+		stock = frappe.get_all(
+			"Stock Ledger Entry", filters={"company": run.doc.company, "is_cancelled": 0},
+			fields=["item_code", "warehouse", "voucher_type", "voucher_no"], distinct=True,
+		)
+		demo_pairs, other_pairs = set(), set()
+		for row in stock:
+			pairs = demo_pairs if (row.voucher_type, row.voucher_no) in owned_names else other_pairs
+			pairs.add((row.item_code, row.warehouse))
+		conflicts.extend(f"Shared stock ledger: {item} at {warehouse}" for item, warehouse in sorted(demo_pairs & other_pairs))
 	return {
 		"run": run.name,
 		"company": run.doc.company,
@@ -39,6 +49,7 @@ def preview(run):
 
 def uninstall_run(run, log=print):
 	from frappe.utils.backups import new_backup
+
 	from osduo_demo_gen.registry import Run
 
 	conflicts = preview(run)["conflicts"]
@@ -103,7 +114,10 @@ def restore_settings(run):
 
 def delete_registered(run, log):
 	skipped = []
-	for rec in owned_records(run):
+	records = owned_records(run)
+	owned = {(row.ref_doctype, row.ref_name) for row in records}
+	party_children = []
+	for rec in records:
 		doctype, name = rec.ref_doctype, rec.ref_name
 		if not frappe.db.exists(doctype, name):
 			run.set_record_state(rec.name, "Deleted")
@@ -112,10 +126,18 @@ def delete_registered(run, log):
 			# including manually created accounts, departments and budgets.
 			run.set_record_state(rec.name, "Retained", "Company and implicit setup retained for safe removal.")
 			log(f"Retained company shell and implicit setup: {name}")
+		elif doctype in ("Address", "Contact") and rec.plan_key.startswith("party:"):
+			party_children.append(rec)
 		elif not frappe.get_meta(doctype).is_submittable:
 			try:
 				if doctype == "Fiscal Year" and fiscal_year_in_use(name):
 					raise frappe.LinkExistsError("Active accounting entries use this fiscal year.")
+				if doctype in ("Customer", "Supplier"):
+					check_party_children(doctype, name, owned)
+				if doctype in ("Item", "Warehouse"):
+					references = outside_references(frappe.get_doc(doctype, name), owned)
+					if references:
+						raise frappe.LinkExistsError("Referred to by " + ", ".join(references[:3]))
 				frappe.delete_doc(doctype, name, ignore_permissions=True)
 				run.set_record_state(rec.name, "Deleted")
 			except frappe.ValidationError as e:
@@ -125,13 +147,36 @@ def delete_registered(run, log):
 				run.set_record_state(rec.name, "Skipped", reason)
 				skipped.append(f"{doctype} {name}: {reason}")
 		frappe.db.commit()
+	for record in party_children:
+		if not frappe.db.exists(record.ref_doctype, record.ref_name):
+			run.set_record_state(record.name, "Deleted")
+		else:
+			skipped.append(f"{record.ref_doctype} {record.ref_name}: still linked after party cleanup.")
+	frappe.db.commit()
 	return skipped
+
+
+def check_party_children(doctype, name, owned):
+	from frappe.model.delete_doc import get_dynamic_linked_docs, get_linked_docs
+
+	links = frappe.get_all("Dynamic Link", filters={
+		"link_doctype": doctype, "link_name": name, "parenttype": ["in", ("Address", "Contact")],
+	}, fields=["parenttype", "parent"])
+	for link in links:
+		if (link.parenttype, link.parent) not in owned:
+			raise frappe.LinkExistsError(f"Unregistered {link.parenttype} {link.parent} links to this party.")
+		child = frappe.get_doc(link.parenttype, link.parent)
+		references = get_linked_docs(child) + get_dynamic_linked_docs(child)
+		if len(child.links) != 1 or any(
+			(row["reference_doctype"], row["reference_docname"]) != (doctype, name) for row in references
+		):
+			raise frappe.LinkExistsError(f"{link.parenttype} {link.parent} has references outside this party.")
 
 
 def fiscal_year_in_use(name):
 	start, end = frappe.db.get_value("Fiscal Year", name, ["year_start_date", "year_end_date"])
 	filters = {"posting_date": ["between", [start, end]], "is_cancelled": 0}
-	companies = frappe.get_all("Fiscal Year Company", {"parent": name}, pluck="company")
+	companies = frappe.get_all("Fiscal Year Company", filters={"parent": name}, pluck="company")
 	if companies:
 		filters["company"] = ["in", companies]
 	return frappe.db.exists("GL Entry", filters)

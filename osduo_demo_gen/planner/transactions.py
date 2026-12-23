@@ -34,9 +34,11 @@ STAGE = {
 	"material_request": 10,
 	"purchase_order": 20,
 	"purchase_receipt": 30,
+	"logistics": 33,
 	"stock_issue": 35,  # own-use supplies issued from their store (planner/supplies.py)
 	"purchase_invoice": 40,
 	"supplier_payment": 50,
+	"production": 55,
 	"quotation": 60,
 	"sales_order": 70,
 	"delivery_note": 80,
@@ -44,6 +46,7 @@ STAGE = {
 	"customer_payment": 100,
 	"sales_return": 110,
 	"refund": 120,
+	"quality": 130,
 }
 BANK_FLOOR = 100_000  # default lowest planned bank balance, and the loan step (pack: banking.cash_floor)
 LOST_QUOTATION_SHARE = 0.25
@@ -160,11 +163,15 @@ def with_tax(amount: float, rate: float) -> float:
 
 # ---------------------------------------------------------------- entry point
 def plan_transactions(plan: Plan):
+	from osduo_demo_gen.planner.industries import crm_masters, industry_events, project_masters
+
 	ctx = plan.ctx
 	items = read_items(plan)
 	customers = [d for d in plan.docs if d.doctype == "Customer"]
 	terms_days = {d.key: d.params["days"] for d in plan.docs if d.doctype == "Payment Terms Template"}
 	tl = Timeline()
+	crm_masters(plan)
+	projects = project_masters(plan)
 
 	plan_sales(ctx, tl, items, customers, terms_days)
 	ensure_open_order(ctx, tl)
@@ -174,6 +181,7 @@ def plan_transactions(plan: Plan):
 	from osduo_demo_gen.planner.supplies import plan_supplies
 
 	plan_supplies(ctx, tl)
+	industry_events(plan, tl, projects)
 	ensure_payment_modes(ctx, tl)
 	plan_bank_transfers(ctx, tl)
 	plan_funding(ctx, tl)
@@ -944,6 +952,16 @@ def plan_stock_and_purchases(ctx, tl: Timeline, items: dict[str, ItemInfo]):
 			for group in by_supplier(reorder):
 				buy(order_day, order_day + timedelta(days=rng.randint(3, 7)), group, with_request=True)
 		day += timedelta(days=1)
+
+	minimum = ctx.pack.get("minimum_purchase_bills", 0)
+	gap = minimum - tl.counters["PI"]
+	if gap > 0:
+		extra_rng = ctx.rng("additional-procurement")
+		keys = sorted(items)
+		for _ in range(gap):
+			receipt = start + timedelta(days=extra_rng.randint(0, (end - start).days))
+			buy(max(start, receipt - timedelta(days=3)), receipt,
+				[(extra_rng.choice(keys), extra_rng.randint(1, 4))], with_request=True, track=False)
 
 
 def merge_lines(lines):

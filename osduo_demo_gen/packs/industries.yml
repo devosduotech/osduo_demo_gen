@@ -1,0 +1,326 @@
+engineering_manufacturing:
+  title: Engineering Manufacturing
+  industry: Manufacturing
+  group: Machined Components
+  warehouses: [Engineering Stores, Machining Cell, Dispatch]
+  customers: [Machine Builders, OEM Engineering, Motion Systems]
+  suppliers: [Bar Stock Mills, Cutting Tools, Bearing Works]
+  variants: [EN8, EN19, 304, 316, H7, H8, P1, P2, P3, P4, P5, P6]
+  products: [[Precision shaft, 84831099, 18, 850, 5200], [Bearing housing, 84833000, 18, 1400, 8500], [Flanged coupling, 84836090, 18, 1600, 9500]]
+  scenarios:
+    crm: OEM drawing and machining enquiry
+    manufacturing:
+      product: Ground drive shaft
+      materials: [[Alloy steel blank, 72283019, 18, 410, 2], [Abrasive wheel, 68042290, 18, 90, 1]]
+    quality: Shaft diameter tolerance
+metal_fabrication:
+  title: Metal Fabrication
+  industry: Manufacturing
+  group: Fabricated Assemblies
+  warehouses: [Steel Yard, Fabrication Bay, Coated Goods]
+  customers: [Warehouse Builders, Plant Contractors, Municipal Works]
+  suppliers: [Steel Mills, Welding Supplies, Coating Services]
+  variants: [Angle, Box, Flush, Heavy, Light, Welded, Galvanised, Coated, Modular, Drilled, Outdoor, Indoor]
+  products: [[Support frame, 73089090, 18, 4800, 17000], [Cable tray, 73089090, 18, 600, 2800], [Equipment guard, 73269099, 18, 2200, 9500]]
+  scenarios:
+    crm: Drawing and weldment estimate
+    manufacturing:
+      product: Welded support bracket
+      materials: [[Mild steel plate, 72085110, 18, 750, 2], [Welding electrode, 83111000, 18, 64, 4]]
+    quality: Bracket diagonal tolerance
+equipment_assembly:
+  title: Equipment Assembly
+  industry: Manufacturing
+  group: Pump and Drive Assemblies
+  warehouses: [Component Stores, Assembly Bay, Test Bay]
+  customers: [Process Plants, Irrigation Dealers, Utilities]
+  suppliers: [Motor Makers, Pump Foundries, Seal Suppliers]
+  variants: [Duty, Standby, Horizontal, Vertical, Compact, Heavy, A1, A2, A3, A4, A5, A6]
+  products: [[Centrifugal pump, 84137010, 18, 9000, 45000], [Drive unit, 85015210, 18, 8500, 34000], [Mechanical seal, 84842000, 18, 750, 4800]]
+  scenarios:
+    crm: Duty-point review
+    manufacturing:
+      product: Pump skid assembly
+      materials: [[Centrifugal pump module, 84137010, 18, 7200, 1], [Induction motor, 85015210, 18, 6100, 1]]
+    quality: Skid runout test
+food_processing:
+  title: Food Processing
+  industry: Manufacturing
+  group: Prepared Foods
+  warehouses: [Ingredient Stores, Processing Room, Finished Pantry]
+  customers: [Grocery Chains, Institutional Kitchens, Food Distributors]
+  suppliers: [Grain Millers, Pulse Traders, Packaging Works]
+  variants: [Bulk, Classic, Fine, Coarse, Trial, Family, Party, Studio, Pack A, Pack B, Pack C, Pack D]
+  products: [[Toasted flour blend, 11010000, 5, 65, 200], [Packed lentils, "07134000", 5, 70, 210], [Wheat meal kit, 19019090, 18, 120, 400]]
+  scenarios:
+    crm: Private-label batch enquiry
+    manufacturing:
+      product: Lentil and wheat base
+      shelf_life_days: 90
+      materials: [[Wheat flour portion, 11010000, 5, 25, 2], [Lentil portion, "07134000", 5, 45, 1]]
+    quality: Blend moisture reading
+spice_manufacturing:
+  title: Spice Manufacturing
+  industry: Manufacturing
+  group: Spice Blends
+  warehouses: [Spice Receiving, Blending Room, Packing Stores]
+  customers: [Grocers, Caterers, Export Traders]
+  suppliers: [Chilli Growers, Spice Markets, Pouch Makers]
+  variants: [Mild, Medium, Hot, Toasted, Whole, Ground, Bulk, Trial, Family, Foodservice, Tin, Pouch]
+  products: [[Coriander seasoning, 09092200, 5, 60, 220], [Chilli seasoning, 09042211, 5, 85, 270], [Cumin seasoning, 09093200, 5, 90, 350]]
+  scenarios:
+    crm: Custom seasoning sample
+    manufacturing:
+      product: Chilli and cumin blend
+      shelf_life_days: 180
+      materials: [[Ground chilli portion, 09042211, 5, 42, 2], [Ground cumin portion, 09093200, 5, 55, 1]]
+    quality: Blend sieve residue
+plastic_moulding:
+  title: Plastic Moulding
+  industry: Manufacturing
+  group: Injection Moulded Parts
+  warehouses: [Polymer Stores, Moulding Bay, Finished Parts]
+  customers: [Appliance Assemblers, Packaging Firms, Tooling Buyers]
+  suppliers: [Polymer Compounders, Masterbatch Mills, Mould Makers]
+  variants: [Natural, Blue, White, Black, Grey, Ribbed, Deep, Shallow, Vented, Smooth, Type A, Type B]
+  products: [[Protective enclosure, 39269099, 18, 180, 750], [Stackable bin, 39231090, 18, 400, 1400], [Grip sleeve, 39269099, 18, 40, 230]]
+  scenarios:
+    crm: Tool trial request
+    manufacturing:
+      product: Moulded junction enclosure
+      materials: [[Polypropylene charge, 39021000, 18, 56, 3], [Colour compound, 32064990, 18, 18, 1]]
+    quality: Enclosure wall thickness
+electronics_assembly:
+  title: Electronics Assembly
+  industry: Manufacturing
+  group: Electronic Modules
+  warehouses: [ESD Stores, SMT Line, Tested Modules]
+  customers: [Instrument Makers, Controls OEMs, Automation Integrators]
+  suppliers: [Board Fabricators, Connector Works, Component Traders]
+  variants: [Rev A, Rev B, Rev C, Rev D, 12 V, 24 V, Panel, Rail, Rugged, Lite, S1, S2]
+  products: [[Control board, 85371000, 18, 850, 6800], [Terminal assembly, 85369090, 18, 120, 720], [Sensor carrier, 85340000, 18, 210, 1200]]
+  scenarios:
+    crm: Prototype batch and design revision
+    manufacturing:
+      product: Assembled control module
+      materials: [[Bare printed board, 85340000, 18, 190, 1], [Terminal connector, 85369090, 18, 35, 4]]
+    quality: Test fixture current reading
+restaurant:
+  title: Restaurant
+  industry: Hospitality
+  group: Dining Menu
+  warehouses: [Restaurant Pantry, Prep Kitchen, Dining Counter]
+  customers: [Office Diners, Event Hosts, Local Residents]
+  suppliers: [Produce Markets, Dairy Farms, Rice Mills]
+  variants: [Classic, Mild, Spicy, Family, Snack, Lunch, Dinner, Combo, Garden, Festival, Small, Large]
+  products: [[Rice plate pack, 19049000, 18, 110, 280], [Bread basket, 19059090, 18, 70, 240], [Pulse meal pack, 21069099, 18, 120, 320]]
+  counter_share: 0.65
+  scenarios:
+    crm: Group dining enquiry
+    manufacturing:
+      product: Cooked rice prep batch
+      shelf_life_days: 2
+      materials: [[Rice portion, 10063090, 5, 30, 1], [Spice portion, 09109990, 5, 12, 1]]
+    quality: Serving batch temperature
+hotel:
+  title: Hotel
+  industry: Hospitality
+  group: Guest and Banquet Supplies
+  warehouses: [Guest Stores, Banquet Stores, Laundry Supplies]
+  customers: [Business Travel Desks, Conference Hosts, Wedding Planners]
+  suppliers: [Linen Mills, Guest Amenity Works, Food Wholesalers]
+  variants: [Guest, Suite, Deluxe, Conference, Banquet, Corporate, Retreat, Weekday, Weekend, A, B, C]
+  products: [[Guest amenity kit, 33049990, 18, 190, 650], [Towel pack, 63026090, 5, 220, 790], [Banquet linen pack, 63025190, 5, 420, 980]]
+  scenarios:
+    crm: Conference and hospitality enquiry
+    projects: [Conference briefing, Banquet procurement, Guest welcome desk, Banquet closeout]
+    service: {name: Conference hall and event support, sac: 996321, rate: 16000}
+catering:
+  title: Catering
+  industry: Hospitality
+  group: Catering Menu
+  warehouses: [Central Pantry, Batch Kitchen, Event Dispatch]
+  customers: [Wedding Hosts, Conference Planners, Office Administrators]
+  suppliers: [Rice Millers, Pulse Markets, Disposable Packs]
+  variants: [Classic, Festive, Vegan, Mild, Hot, Premium, Trial, Family, Buffet, Drop-off, A, B]
+  products: [[Catering rice tray, 19049000, 18, 800, 2900], [Snack hamper, 21069099, 18, 450, 1850], [Bread basket, 19059090, 18, 330, 1250]]
+  scenarios:
+    crm: Banquet guest count and menu quote
+    projects: [Menu approval, Ingredient procurement, Event dispatch, Venue handover]
+    manufacturing:
+      product: Seasoned rice tray batch
+      shelf_life_days: 2
+      materials: [[Rice portion, 10063090, 5, 42, 3], [Cumin portion, 09093200, 5, 28, 1]]
+    quality: Dispatch temperature
+cloud_kitchen:
+  title: Cloud Kitchen
+  industry: Hospitality
+  group: Delivery Menu
+  warehouses: [Prep Pantry, Kitchen Line, Pickup Shelf]
+  customers: [Office Canteens, Delivery Buyers, Meal Clubs]
+  suppliers: [Grain Wholesalers, Sauce Makers, Container Works]
+  variants: [Regular, Large, Protein, Mild, Hot, Saver, Lunch, Dinner, Combo, Trial, Family, Mini]
+  products: [[Delivery rice bowl, 19049000, 18, 95, 290], [Snack box, 21069099, 18, 80, 250], [Flatbread pack, 19059090, 18, 55, 165]]
+  counter_share: 0.75
+  scenarios:
+    crm: Corporate meal subscription enquiry
+    manufacturing:
+      product: Cloud kitchen bowl prep
+      shelf_life_days: 2
+      materials: [[Rice portion, 10063090, 5, 22, 2], [Coriander seasoning portion, 09092200, 5, 12, 1]]
+    quality: Hot holding reading
+civil_construction:
+  title: Civil Construction
+  industry: Construction
+  group: Civil Site Materials
+  warehouses: [Central Yard, Foundation Site Store, Civil Tools]
+  customers: [Developers, Facility Owners, Municipal Projects]
+  suppliers: [Cement Mills, Rebar Traders, Precast Suppliers]
+  variants: [Site A, Site B, Grade A, Grade B, Compact, Heavy, Standard, Extended, Trial, Bulk, L1, L2]
+  products: [[Cement bag, 25232930, 28, 330, 540], [Reinforcing bar bundle, 72142090, 18, 2100, 7700], [Precast spacer bundle, 68109990, 18, 75, 750]]
+  scenarios:
+    crm: Civil scope and site survey
+    projects: [Survey set-out, Foundations, Structural work, Practical completion]
+    service: {name: Foundation progress milestone, sac: 995411, rate: 45000}
+interior_construction:
+  title: Interior Construction
+  industry: Construction
+  group: Interior Fit-out Materials
+  warehouses: [Board Stores, Fit-out Site, Hardware Store]
+  customers: [Office Tenants, Property Managers, Studio Owners]
+  suppliers: [Plywood Mills, Hardware Works, Partition Traders]
+  variants: [Oak, Ash, Walnut, White, Grey, Matte, Plain, Textured, Acoustic, Utility, A, B]
+  products: [[Plywood panel, 44123390, 18, 410, 2450], [Partition fitting, 83024190, 18, 70, 490], [Laminate sheet, 39219099, 18, 270, 1950]]
+  scenarios:
+    crm: Workplace layout and fit-out estimate
+    projects: [Design signoff, Joinery procurement, Fit-out installation, Snag closeout]
+    service: {name: Joinery installation progress claim, sac: 995476, rate: 26000}
+mep_contracting:
+  title: MEP Contracting
+  industry: Construction
+  group: Mechanical Electrical and Plumbing
+  warehouses: [MEP Yard, Site Distribution Store, Testing Store]
+  customers: [Facility Developers, Hospitals, Engineering Contractors]
+  suppliers: [Cable Mills, Valve Foundries, Switchboard Works]
+  variants: [Zone A, Zone B, AHU, Riser, Panel, Utility, Service, Heavy, Compact, Kit A, Kit B, Kit C]
+  products: [[Wiring roll, 85444920, 18, 750, 4800], [Isolation valve, 84818090, 18, 650, 9900], [Distribution board, 85371000, 18, 2150, 18000]]
+  scenarios:
+    crm: MEP coordinated design enquiry
+    projects: [Coordination drawings, Services procurement, Installation zones, Pressure and continuity tests]
+    service: {name: Services testing and commissioning milestone, sac: 995461, rate: 37000}
+industrial_epc:
+  title: Industrial EPC
+  industry: EPC
+  group: Industrial Plant Equipment
+  warehouses: [Procurement Yard, Fabrication Store, Project Site]
+  customers: [Chemical Plants, Process Facilities, Plant Owners]
+  suppliers: [Pump Manufacturers, Steel Mills, Control Panel Builders]
+  variants: [Line A, Line B, Duty, Standby, Flanged, Skid, Field, Factory, Compact, Heavy, A, B]
+  products: [[Process pump, 84137010, 18, 11000, 75000], [Skid steelwork, 73089090, 18, 8000, 44000], [Control cabinet, 85371000, 18, 12500, 60000]]
+  scenarios:
+    crm: Process plant tender review
+    projects: [Process engineering, Long-lead procurement, Skid fabrication, Erection, Commissioning]
+    service: {name: Mechanical completion milestone, sac: 995425, rate: 85000}
+solar_epc:
+  title: Solar EPC
+  industry: EPC
+  group: Solar Plant Equipment
+  warehouses: [Solar Consolidation, Array Site, Spares Cage]
+  customers: [Solar Asset Owners, Factory Rooftops, Renewable Developers]
+  suppliers: [Module Assemblers, Inverter Works, Racking Vendors]
+  variants: [Roof A, Roof B, Ground A, Ground B, String A, String B, Mono, Dual, Rack, Field, Utility, Compact]
+  products: [[PV module, 85414300, 12, 3400, 18500], [Solar inverter, 85044090, 18, 8000, 70000], [Mounting frame, 73089090, 18, 800, 7600]]
+  scenarios:
+    crm: Rooftop survey and capacity bid
+    projects: [Yield design, Module procurement, Array installation, Grid synchronisation, Handover]
+    service: {name: Array energisation milestone, sac: 995426, rate: 62000}
+water_treatment_epc:
+  title: Water Treatment EPC
+  industry: EPC
+  group: Water Treatment Equipment
+  warehouses: [Treatment Stores, Skid Yard, Commissioning Store]
+  customers: [Utilities, Food Plants, Industrial Estates]
+  suppliers: [Membrane Suppliers, Pump Works, Valve Makers]
+  variants: [RO A, RO B, UF A, UF B, Pretreatment, Polishing, Service, Duty, Standby, Skid, Field, Lab]
+  products: [[Filtration module, 84212190, 18, 4500, 28000], [Dosing pump, 84138190, 18, 12500, 55000], [Valve set, 84818090, 18, 700, 6600]]
+  scenarios:
+    crm: Inlet water quality and treatment bid
+    projects: [Feedwater design, Membrane procurement, Skid installation, Performance testing, Commissioning]
+    service: {name: Treatment performance acceptance milestone, sac: 995429, rate: 74000}
+supermarket:
+  title: Supermarket
+  industry: Retail
+  group: Grocery and Household
+  warehouses: [Grocery Backroom, Shop Floor, Chilled Receiving]
+  customers: [Neighbourhood Shoppers, Canteens, Pantry Buyers]
+  suppliers: [Grocery Wholesalers, Dairy Distributors, Household Suppliers]
+  variants: [Economy, Standard, Bulk, Trial, Family, Small, Medium, Large, Pack A, Pack B, Pack C, Pack D]
+  products: [[Rice grocery pack, 10063090, 5, 55, 250], [Tea pack, 09024020, 5, 80, 450], [Household cleaner, 34025000, 18, 65, 370]]
+  counter_share: 0.8
+  scenarios:
+    retail: [Shop Floor]
+multi_outlet_retail:
+  title: Multi-outlet Retail
+  industry: Retail
+  group: Lifestyle Store
+  warehouses: [Distribution Centre, North Outlet, South Outlet, Airport Outlet]
+  customers: [Retail Shoppers, Boutique Buyers, Gift Buyers]
+  suppliers: [Bag Makers, Stationery Works, Textile Mills]
+  variants: [North, South, Travel, Compact, Gallery, Weekend, Everyday, Classic, Coast, City, Ridge, Trail]
+  products: [[Travel organiser, 42029200, 18, 230, 1950], [Notebook set, 48201090, 18, 80, 620], [Textile pouch, 63079090, 5, 110, 670]]
+  counter_share: 0.72
+  scenarios:
+    retail: [North Outlet, South Outlet, Airport Outlet]
+industrial_distributor:
+  title: Industrial Distributor
+  industry: Distribution
+  group: Industrial Consumables
+  warehouses: [Bulk Warehouse, Service Counter, Dispatch Dock]
+  customers: [Plant Maintenance, Machine Shops, Utilities]
+  suppliers: [Bearing Mills, Fastener Makers, Hose Works]
+  variants: [Light, Heavy, Compact, Standard, Sealed, Open, Bulk, Service, M1, M2, M3, M4]
+  products: [[Bearing cartridge, 84821090, 18, 120, 4800], [Fastener box, 73181500, 18, 90, 860], [Industrial hose, 40093100, 18, 290, 3900]]
+  counter_share: 0.2
+  contract_qty: [8, 40]
+  scenarios:
+    crm: Preventive maintenance spares quotation
+    retail: [Service Counter]
+equipment_sales_and_service:
+  title: Equipment Sales and Service
+  industry: Sales and Services
+  group: Equipment and Spares
+  warehouses: [Equipment Depot, Service Spares, Installation Staging]
+  customers: [Facilities, Machine Shops, Process Plants]
+  suppliers: [Pump Mills, Seal Makers, Motor Works]
+  variants: [Duty, Standby, Compact, Heavy, Field, Bench, Mobile, Fixed, Service, Spare, E1, E2]
+  products: [[Service pump, 84137010, 18, 4600, 42000], [Seal kit, 84842000, 18, 180, 4100], [Motor assembly, 85015210, 18, 5200, 47000]]
+  scenarios:
+    crm: Equipment replacement enquiry
+    projects: [Site survey, Installation, Acceptance run, Service handover]
+    service: {name: Pump preventive maintenance, sac: 998719, rate: 7800, warranty: true}
+calibration_laboratory:
+  title: Calibration Laboratory
+  industry: Sales and Services
+  group: Measurement Accessories
+  warehouses: [Instrument Receiving, Reference Store, Dispatch Cage]
+  customers: [Testing Labs, Factory Quality Teams, Research Centres]
+  suppliers: [Instrument Makers, Gauge Traders, Reference Material Suppliers]
+  variants: [Bench, Portable, Low Range, High Range, Reference, Working, Pickup, Return, Type A, Type B, Type C, Type D]
+  products: [[Dial gauge, 90318000, 18, 560, 8600], [Pressure gauge, 90262000, 18, 290, 4600], [Reference weight, 84239010, 18, 460, 6700]]
+  scenarios:
+    crm: Measurement range and turnaround enquiry
+    projects: [Instrument intake, Condition review, Measurement service, Customer collection]
+    service: {name: Instrument calibration service, sac: 998346, rate: 3400}
+it_services:
+  title: IT Services
+  industry: Sales and Services
+  group: IT Deployment Equipment
+  warehouses: [Deployment Stores, Secure Staging, Field Spares]
+  customers: [Business Systems, SaaS Operators, Managed IT Clients]
+  suppliers: [Network Hardware Works, Compute Traders, Cabling Firms]
+  variants: [Core, Edge, Secure, Lab, Branch, Remote, Managed, Staging, L1, L2, L3, L4]
+  products: [[Network switch, 85176290, 18, 850, 8900], [Patch cable, 85444299, 18, 75, 450], [Workstation, 84715000, 18, 5000, 51000]]
+  scenarios:
+    crm: Managed service request
+    projects: [Discovery, Configuration, Integration testing, Go-live, Hypercare]
+    service: {name: Implementation and technical support, sac: 998313, rate: 22000}

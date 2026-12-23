@@ -1,4 +1,4 @@
-from frappe.tests import UnitTestCase
+from unittest import TestCase as UnitTestCase
 
 from osduo_demo_gen.tests.golden_plans import CASES, compare
 

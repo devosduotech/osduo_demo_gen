@@ -1,4 +1,4 @@
-from frappe.tests import UnitTestCase
+from unittest import TestCase as UnitTestCase
 
 from osduo_demo_gen.locales import resolve_country
 from osduo_demo_gen.packs import PackNotFound, default_packs, describe, find_pack, list_packs

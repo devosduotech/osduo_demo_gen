@@ -1,9 +1,9 @@
 import random
-
-from frappe.tests import UnitTestCase
+from unittest import TestCase as UnitTestCase
 
 from osduo_demo_gen import naming
-from osduo_demo_gen.setup.company import date_range, fiscal_year_starts
+from osduo_demo_gen.dates import date_range
+from osduo_demo_gen.locales import get_locale
 
 
 class TestNaming(UnitTestCase):
@@ -25,9 +25,9 @@ class TestDates(UnitTestCase):
 
 		start, end = date_range(dt.date(2026, 11, 8), 12)
 		self.assertEqual((start, end), (dt.date(2025, 11, 9), dt.date(2026, 11, 8)))
-		self.assertEqual(fiscal_year_starts(start, end), [dt.date(2025, 4, 1), dt.date(2026, 4, 1)])
+		self.assertEqual(get_locale().fiscal_year_starts(start, end), [dt.date(2025, 4, 1), dt.date(2026, 4, 1)])
 
 	def test_range_inside_one_fiscal_year(self):
 		import datetime as dt
 
-		self.assertEqual(fiscal_year_starts(dt.date(2026, 4, 1), dt.date(2027, 3, 31)), [dt.date(2026, 4, 1)])
+		self.assertEqual(get_locale().fiscal_year_starts(dt.date(2026, 4, 1), dt.date(2027, 3, 31)), [dt.date(2026, 4, 1)])

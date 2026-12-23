@@ -1,6 +1,11 @@
 """Wizard mode never uses a real tax ID, and --unregistered per country."""
 
+from importlib.util import find_spec
+from unittest import SkipTest
 from unittest.mock import patch
+
+if not find_spec("frappe"):
+	raise SkipTest("requires Frappe")
 
 import frappe
 from frappe.tests import UnitTestCase

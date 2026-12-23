@@ -10,8 +10,8 @@ from dataclasses import dataclass
 import frappe
 from frappe.utils import flt
 
-from osduo_demo_gen.dates import to_date
-from osduo_demo_gen.registry import DONE_STATES, Run
+from osduo_demo_gen.dates import date_range, to_date
+from osduo_demo_gen.registry import DONE_STATES, RESOLVED_STATES, Run
 
 TOLERANCE = 1.0  # currency units; rounding across hundreds of documents
 
@@ -61,11 +61,9 @@ def verify_run(run: Run) -> list[Check]:
 	company = run.doc.company
 	if not (company and frappe.db.exists("Company", company)):
 		return [Check("company exists", False, f"{company!r} not found")]
-	from osduo_demo_gen.setup.company import date_range
-
 	start, end = date_range(to_date(run.params.end_date), run.params.months)
-	ctx = frappe._dict(run=run, company=company, start=start, end=end)
-	checks = []
+	ctx = frappe._dict(run=run, company=company, start=start, end=end, plan=None)
+	checks = [Check("execution completed", run.doc.status == "Completed", run.doc.status)]
 	for fn in (
 		check_trial_balance,
 		check_receivables,
@@ -74,6 +72,8 @@ def verify_run(run: Run) -> list[Check]:
 		check_no_pending_reposts,
 		check_taxes,
 		check_registry,
+		check_plan,
+		check_industries,
 		check_coverage,
 		check_reports,
 		check_banking,
@@ -86,6 +86,83 @@ def verify_run(run: Run) -> list[Check]:
 				fn.__name__.removeprefix("check_").replace("_", " "), False, f"{type(e).__name__}: {e}"
 			)
 		checks.extend(result if isinstance(result, list) else [result])
+	return checks
+
+
+def check_plan(ctx) -> list[Check]:
+	from collections import defaultdict
+
+	from osduo_demo_gen.service import plan_for
+
+	plan = plan_for(ctx.run)
+	ctx.plan = plan
+	done = ctx.run.done_map()
+	records = defaultdict(set)
+	for rec in ctx.run.records(states=RESOLVED_STATES):
+		if rec.ref_name and frappe.db.exists(rec.ref_doctype, rec.ref_name):
+			records[rec.plan_key].add((rec.ref_doctype, rec.ref_name))
+	missing = [step.key for step in plan if not records[step.key]]
+	duplicates = [step.key for step in plan if len(records[step.key]) > 1]
+	wrong_type = [step.key for step in plan if any(dt != step.doctype for dt, _ in records[step.key])]
+	broken = [step.key for step in plan if step.key in done and set(step.depends_on) - done.keys()]
+	return [
+		Check("all planned keys resolve once to the expected DocType", not (missing or duplicates or wrong_type),
+			f"{len(plan)} steps; {len(missing)} missing, {len(duplicates)} duplicate, {len(wrong_type)} wrong DocType"
+			+ (f": {', '.join((missing + duplicates + wrong_type)[:5])}" if missing or duplicates or wrong_type else "")),
+		Check("plan dependencies resolve", not broken, ", ".join(broken[:5]) or "all existing plan dependencies resolve"),
+	]
+
+
+def check_industries(ctx) -> list[Check]:
+	checks = []
+	owned = {}
+	for row in ctx.run.records(states=DONE_STATES):
+		owned.setdefault(row.ref_doctype, set()).add(row.ref_name)
+	if orders := owned.get("Work Order"):
+		inconsistent = []
+		for name in sorted(orders):
+			order = frappe.get_doc("Work Order", name)
+			bom_item = frappe.db.get_value("BOM", order.bom_no, "item")
+			entries = frappe.get_all("Stock Entry", filters={
+				"work_order": name, "purpose": "Manufacture", "docstatus": 1,
+			}, fields=["name", "fg_completed_qty"])
+			reported = sum(flt(row.fg_completed_qty) for row in entries)
+			if (
+				bom_item != order.production_item
+				or abs(reported - flt(order.produced_qty)) > 0.001
+				or any(row.name not in owned.get("Stock Entry", ()) for row in entries)
+			):
+				inconsistent.append(name)
+		checks.append(Check("Work Orders, BOMs and manufactured quantities agree", not inconsistent,
+			", ".join(inconsistent[:5]) or f"{len(orders)} Work Orders"))
+	if inspections := owned.get("Quality Inspection"):
+		broken = []
+		for name in sorted(inspections):
+			doc = frappe.get_doc("Quality Inspection", name)
+			if (
+				doc.status not in ("Accepted", "Rejected")
+				or (doc.reference_type, doc.reference_name) == (None, None)
+				or doc.reference_name not in owned.get(doc.reference_type, ())
+			):
+				broken.append(name)
+		checks.append(Check("quality inspections reference generated source documents", not broken,
+			", ".join(broken[:5]) or f"{len(inspections)} inspections"))
+	if batches := owned.get("Batch"):
+		broken = []
+		for name in sorted(batches):
+			doc = frappe.get_doc("Batch", name)
+			if (
+				doc.item not in owned.get("Item", ())
+				or not doc.expiry_date or not doc.manufacturing_date
+				or to_date(doc.expiry_date) <= to_date(doc.manufacturing_date)
+			):
+				broken.append(name)
+		checks.append(Check("batch dates and item ownership are valid", not broken,
+			", ".join(broken[:5]) or f"{len(batches)} batches"))
+	if tasks := owned.get("Task"):
+		broken = [name for name in sorted(tasks) if frappe.db.get_value("Task", name, "project") not in owned.get("Project", ())]
+		checks.append(Check("tasks are attached to generated projects", not broken,
+			", ".join(broken[:5]) or f"{len(tasks)} tasks"))
 	return checks
 
 
@@ -239,8 +316,11 @@ def check_registry(ctx) -> list[Check]:
 # ---------------------------------------------------------------- screens
 def check_coverage(ctx) -> Check:
 	empty = []
+	has_counter = any(step.builder == "counter_sales_invoice" for step in (ctx.plan or ()))
 	for doctype, conditions in COVERAGE.items():
 		for field, value in conditions:
+			if doctype == "Sales Invoice" and (field, value) in (("is_return", 1), ("docstatus", 0)) and not has_counter:
+				continue
 			if not frappe.db.exists(doctype, {"company": ctx.company, field: value}):
 				empty.append(f"{doctype} {field}={value}")
 	return Check("list views have data in every main state", not empty, ", ".join(empty) or "all present")
@@ -295,7 +375,11 @@ def check_banking(ctx) -> list[Check]:
 	from osduo_demo_gen.locales import get_locale
 
 	pack = load_pack(ctx.run.params.pack)
-	planned = planned_mode_names(pack["banking"], get_locale(pack).counter_modes)
+	planned = (
+		{step.params["mode"] for step in ctx.plan
+		 if step.builder in ("receive_payment", "pay_supplier", "refund") and step.params.get("mode")}
+		if ctx.plan is not None else planned_mode_names(pack["banking"], get_locale(pack).counter_modes)
+	)
 	parties = [p for p in payments if p.payment_type != "Internal Transfer"]
 	used = {p.mode_of_payment for p in parties}
 	modes = Check(
@@ -328,7 +412,10 @@ def check_banking(ctx) -> list[Check]:
 	transfers = [p for p in payments if p.payment_type == "Internal Transfer"]
 	cash = frappe.get_cached_value("Company", ctx.company, "default_cash_account")
 	left = []
+	planned_sweeps = {step.params.get("source") for step in (ctx.plan or ()) if step.builder == "bank_transfer"}
 	for label, ledger in (("collection", accounts["collection"]["ledger"]), ("cash", cash)):
+		if ctx.plan is not None and label not in planned_sweeps:
+			continue
 		last = max((p.posting_date for p in transfers if p.paid_from == ledger), default=None)
 		balance = get_balance_on(account=ledger, date=ctx.end, company=ctx.company)
 		since = frappe.db.sql(
@@ -354,7 +441,7 @@ def check_banking(ctx) -> list[Check]:
 		all(rows.values()),
 		", ".join(f"{role}: {n} rows" for role, n in rows.items()),
 	)
-	return [modes, consistent, swept, report]
+	return [modes, consistent, *([swept] if planned_sweeps or ctx.plan is None else []), report]
 
 
 def check_supplies(ctx) -> list[Check]:

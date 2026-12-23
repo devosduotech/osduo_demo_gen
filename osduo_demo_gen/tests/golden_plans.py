@@ -37,9 +37,9 @@ CASES = {
 
 
 def plan_case(name: str) -> list:
+	from osduo_demo_gen.dates import date_range
 	from osduo_demo_gen.packs import load_pack
 	from osduo_demo_gen.planner import PlanContext, make_plan
-	from osduo_demo_gen.setup.company import date_range
 
 	pack_id, size, seed, home, sales_tax = CASES[name]
 	pack = load_pack(pack_id)

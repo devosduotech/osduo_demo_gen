@@ -7,7 +7,6 @@ from threading import current_thread, main_thread
 
 import frappe
 
-
 LOCK = "concat('osduo-demogen:', md5(database()))"
 
 
@@ -46,11 +45,14 @@ def check_integrations():
 		raise DemoDataError("Unreviewed installed apps: " + ", ".join(sorted(installed - allowed)))
 	for doctype, filters in (
 		("Webhook", {"enabled": 1}),
-		("Notification", {"enabled": 1}),
 		("Payment Gateway Account", {}),
 	):
 		if frappe.db.exists("DocType", doctype) and frappe.db.exists(doctype, filters):
 			raise DemoDataError(f"Integration isolation requires no active {doctype} configuration.")
+	standard_email = {"Material Request Receipt Notification", "Notification for new fiscal year"}
+	for notification in frappe.get_all("Notification", filters={"enabled": 1}, fields=["name", "channel", "is_standard"]):
+		if not (notification.name in standard_email and notification.channel == "Email" and notification.is_standard):
+			raise DemoDataError("Integration isolation requires custom notifications to be disabled.")
 	if "india_compliance" in installed and frappe.db.get_single_value("GST Settings", "enable_api"):
 		raise DemoDataError("The India Compliance GST API must be disabled on the demo site.")
 

@@ -1,13 +1,12 @@
 import datetime as dt
 import random
+from unittest import TestCase as UnitTestCase
 
-from frappe.tests import UnitTestCase
-
+from osduo_demo_gen.dates import date_range
 from osduo_demo_gen.locales import get_locale
 from osduo_demo_gen.locales.us import routing_number
 from osduo_demo_gen.packs import load_pack
 from osduo_demo_gen.planner import PlanContext, make_plan
-from osduo_demo_gen.setup.company import date_range
 
 
 class TestUSLocale(UnitTestCase):

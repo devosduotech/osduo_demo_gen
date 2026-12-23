@@ -1,6 +1,5 @@
 import copy
-
-from frappe.tests import UnitTestCase
+from unittest import TestCase as UnitTestCase
 
 from osduo_demo_gen.packs import PackError, list_packs, load_pack, merge, validate_pack
 
@@ -38,6 +37,10 @@ class TestPacks(UnitTestCase):
 		self.assertIn("company.home_state", errors)
 
 	def test_unknown_hsn_rejected(self):
+		from osduo_demo_gen.locales.india import hsn_codes
+
+		if not hsn_codes():
+			self.skipTest("India Compliance HSN dataset is not installed")
 		pack = copy.deepcopy(load_pack("furniture_store"))
 		pack["catalog"]["families"][0]["hsn"] = "94035000"  # right length, not in the HSN list
 		self.assertTrue(any("HSN list" in e for e in validate_pack(pack)))

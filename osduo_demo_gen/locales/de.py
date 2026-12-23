@@ -31,9 +31,9 @@ e-invoicing (XRechnung / ZUGFeRD). General information, not tax advice.
 
 import random
 
+from osduo_demo_gen.compat import append_template_taxes
 from osduo_demo_gen.locales import Locale, squash
 from osduo_demo_gen.planner import weighted
-from osduo_demo_gen.compat import append_template_taxes
 
 CHART = "SKR04 mit Kontonummern"
 
@@ -68,7 +68,7 @@ FIRST_NAMES = [
 LAST_NAMES = [
 	"Müller", "Schmidt", "Schneider", "Fischer", "Weber", "Meyer", "Wagner", "Becker", "Schulz", "Hoffmann",
 	"Schäfer", "Koch", "Bauer", "Richter", "Klein", "Wolf", "Schröder", "Neumann", "Schwarz", "Zimmermann",
-	"Braun", "Krüger", "Hofmann", "Hartmann", "Yılmaz", "Kaya", "Nowak", "Lange", "Werner", "Krause",
+	"Braun", "Krüger", "Hofmann", "Hartmann", "Yılmaz", "Kaya", "Nowak", "Lange", "Werner", "Krause",  # noqa: RUF001
 ]
 BRAND_WORDS = [
 	"Alpen", "Nordlicht", "Eichenhof", "Isar", "Rheinland", "Lindenhof", "Bergland", "Elbe", "Donau", "Waldmann",
@@ -194,7 +194,7 @@ class DELocale(Locale):
 	company_suffix = "GmbH"
 	timezone = "Europe/Berlin"
 	wizard_chart = CHART
-	funding_accounts = {"share_capital": "Gezeichnetes Kapital", "term_loan": "Verb. gg. Kreditinstituten (1-5 J.)"}
+	funding_accounts = {"share_capital": "Gezeichnetes Kapital", "term_loan": "Verb. gg. Kreditinstituten (1-5 J.)"}  # noqa: RUF012
 
 	def company_fields(self, params) -> dict:
 		rng = random.Random(f"{params.seed}:company-vat-id")

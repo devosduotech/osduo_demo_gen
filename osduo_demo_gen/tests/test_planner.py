@@ -1,7 +1,6 @@
 import datetime as dt
 from collections import Counter
-
-from frappe.tests import UnitTestCase
+from unittest import TestCase as UnitTestCase
 
 from osduo_demo_gen.packs import load_pack
 from osduo_demo_gen.planner import PlanContext, make_plan
@@ -59,6 +58,10 @@ class TestMasterPlan(UnitTestCase):
 				self.assertNotRegex(d.params["name"], r"\b0\d\d\b")  # codes stay out of display names
 
 	def test_parties_have_consistent_gst_data(self):
+		from importlib.util import find_spec
+
+		if not find_spec("india_compliance"):
+			self.skipTest("India Compliance GST validation is not installed")
 		from india_compliance.gst_india.utils import validate_gstin
 
 		from osduo_demo_gen.india.geo import state_code

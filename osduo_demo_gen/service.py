@@ -4,12 +4,15 @@ The CLI (commands.py) and the desk page (api.py) are thin wrappers over these fu
 """
 
 import json
+from collections import Counter
+from datetime import date
 
 import frappe
 from frappe.utils import getdate, nowdate
 
-from osduo_demo_gen.coordinator import DemoDataError, mutation
-from osduo_demo_gen.dates import to_date
+from osduo_demo_gen.config import ConfigurationError, configure, selection
+from osduo_demo_gen.coordinator import DemoDataError, mutation, require_idle
+from osduo_demo_gen.dates import date_range, to_date
 from osduo_demo_gen.jobs import INLINE_JOBS, inline_jobs
 from osduo_demo_gen.packs import describe, load_pack
 from osduo_demo_gen.registry import RESUMABLE_STATUSES, Row, Run, active_runs
@@ -134,11 +137,21 @@ def check_redis():
 
 # ---------------------------------------------------------------- install
 def resolve_params(
-	pack_id, size, seed, end_date, home_state, company, use_wizard_company, unregistered=False
+	pack_id, size, seed, end_date, home_state, company, use_wizard_company, unregistered=False, dataset=None
 ) -> tuple[dict, dict]:
 	from osduo_demo_gen.locales import get_locale
 
-	pack = load_pack(pack_id)
+	try:
+		pack, dataset = configure(load_pack(pack_id), size, dataset)
+		when = date.fromisoformat(end_date or nowdate())
+		if str(when) != (end_date or str(when)) or when > getdate(nowdate()) or when.year < 2000:
+			raise ConfigurationError("End date must be YYYY-MM-DD, between 2000 and today.")
+		if type(seed) not in (str, int) or not -(2**31) <= int(seed) < 2**31:
+			raise ConfigurationError("Seed must fit in a signed 32-bit integer.")
+	except (TypeError, ValueError) as e:
+		raise DemoDataError(f"Invalid configuration: {e}") from e
+	if company and (len(company) > 100 or company != company.strip() or any(not ch.isprintable() for ch in company)):
+		raise DemoDataError("Company name must be printable, trimmed and at most 100 characters.")
 	locale = get_locale(pack)
 	choices = locale.region_choices()
 	if home_state:
@@ -146,8 +159,6 @@ def resolve_params(
 		if not home_state:
 			raise DemoDataError(f"Unknown state {given!r}; use a name or code: {choices}")
 	locale.check_options(unregistered)
-	if size not in pack["sizes"]:
-		raise DemoDataError(f"Unknown size {size!r}; choose one of {', '.join(pack['sizes'])}")
 	params = {
 		"pack": pack_id,
 		"pack_name": pack.get("pack") or pack_id,
@@ -155,13 +166,14 @@ def resolve_params(
 		"pack_version": pack["pack_version"],
 		"size": size,
 		"seed": int(seed),
-		"end_date": str(getdate(end_date or nowdate())),
+		"end_date": str(when),
 		"months": pack["sizes"][size]["months"],
 		"home_state": home_state or pack["company"]["home_state"],
 		"company": company,
 		"use_wizard_company": bool(use_wizard_company),
 		"registration": "unregistered" if unregistered else "registered",
 		"fictitious_gstin": False,  # India wizard mode: set by check_wizard_company
+		"dataset": dataset,
 	}
 	if use_wizard_company and not WIZARD_COMPANY_SUPPORTED:
 		raise DemoDataError(
@@ -190,7 +202,10 @@ def resolve_params(
 	return pack, params
 
 
-INPUT_KEYS = ("pack", "size", "seed", "end_date", "home_state", "use_wizard_company", "registration", "fictitious_gstin")
+INPUT_KEYS = (
+	"pack", "size", "seed", "end_date", "home_state", "use_wizard_company",
+	"registration", "fictitious_gstin", "dataset",
+)
 
 
 def validate_new_company(params: dict):
@@ -241,6 +256,7 @@ def install(
 	log=print,
 	unregistered=False,
 	country=None,
+	dataset=None,
 ):
 	"""Install a pack for a country, or resume a stopped install with the same inputs.
 
@@ -269,7 +285,7 @@ def install(
 	pack = pack_id
 	warnings = preflight(force, locale)
 	pack_data, params = resolve_params(
-		pack, size, seed, end_date, home_state, company, use_wizard_company, unregistered
+		pack, size, seed, end_date, home_state, company, use_wizard_company, unregistered, dataset
 	)
 	site_in_use(params, force, log)
 	if params["registration"] == "unregistered":
@@ -284,6 +300,11 @@ def install(
 	for w in warnings:
 		log(f"Warning (--force): {w}")
 	run = find_resumable(params)
+	plan = make_dataset_plan(params, pack_data)
+	from osduo_demo_gen.adapters import missing_capabilities
+
+	if problems := missing_capabilities(plan):
+		raise DemoDataError(" ".join(problems))
 	if run:
 		log(f"Resuming {run.name}")
 	else:
@@ -299,8 +320,12 @@ def install(
 			log("Setting up the company, warehouses, fiscal years and bank accounts...")
 			company_name = setup_company(run, pack_data)
 			log(f"Company: {company_name}")
-			stats = write_plan(run, pack_data, log)
-			process_reposts(run.doc.company, log)
+			stats = write_plan(run, pack_data, log, plan)
+			reposts = [
+				record.ref_name for record in run.records()
+				if record.ref_doctype == "Repost Item Valuation"
+			]
+			process_reposts(run.doc.company, log, only=reposts)
 		queued = {k: n for k, n in jobs.items() if k not in INLINE_JOBS}
 		if queued:
 			log(f"Background jobs queued: {queued}")
@@ -321,7 +346,7 @@ def install(
 	return run
 
 
-def process_reposts(company: str, log=print):
+def process_reposts(company: str, log=print, only=None):
 	"""Run the company's queued stock reposts now, so ledgers are final before verify.
 
 	An in-order install queues none; a resume after failures writes some
@@ -329,36 +354,80 @@ def process_reposts(company: str, log=print):
 	"""
 	from erpnext.stock.doctype.repost_item_valuation.repost_item_valuation import execute_reposting_entry
 
+	if only == []:
+		return
+	filters = {"company": company, "status": ["in", ("Queued", "In Progress")], "docstatus": 1}
+	if only is not None:
+		filters["name"] = ["in", only]
 	names = frappe.get_all(
 		"Repost Item Valuation",
-		filters={"company": company, "status": ["in", ("Queued", "In Progress")], "docstatus": 1},
+		filters=filters,
 		order_by="posting_date asc, posting_time asc, creation asc",
 		pluck="name",
 	)
-	if not names:
-		return
-	log(f"Processing {len(names)} queued stock reposts")
+	if names:
+		log(f"Processing {len(names)} queued stock reposts")
 	for name in names:
 		execute_reposting_entry(name)
 		frappe.db.commit()
+	if only:
+		unsettled = frappe.db.exists("Repost Item Valuation", {
+			"name": ["in", only], "status": ["in", ("Queued", "In Progress", "Failed")], "docstatus": 1,
+		})
+		if unsettled:
+			raise DemoDataError(f"Stock repost {unsettled} did not settle. Review the ERPNext repost record before retrying.")
 
 
-def plan_for(run: Run, pack: dict) -> list:
-	from osduo_demo_gen.planner import PlanContext, make_plan
-	from osduo_demo_gen.setup.company import date_range
+def make_dataset_plan(params, pack):
+	from osduo_demo_gen.planner import PlanContext, PlanError, make_plan
 
-	start, end = date_range(to_date(run.params.end_date), run.params.months)
-	ctx = PlanContext(pack, run.params.size, run.params.seed, run.params.home_state, start, end)
-	ctx.sales_tax = run.params.get("registration", "registered") == "registered"
-	return make_plan(ctx)
+	start, end = date_range(to_date(params["end_date"]), params["months"])
+	ctx = PlanContext(pack, params["size"], params["seed"], params["home_state"], start, end)
+	ctx.sales_tax = params.get("registration", "registered") == "registered"
+	try:
+		plan = make_plan(ctx)
+	except PlanError as e:
+		raise DemoDataError(f"Cannot plan this configuration: {e}") from e
+	if len(plan) > 35_000:
+		raise DemoDataError(f"The {len(plan)}-step plan exceeds the 35,000-step safety limit.")
+	return plan
 
 
-def write_plan(run: Run, pack: dict, log=print) -> dict:
+def plan_for(run: Run) -> list:
+	pack, _ = configure(load_pack(run.params.pack), run.params.size, run.params.get("dataset"))
+	if pack["pack_version"] != run.params.pack_version:
+		raise DemoDataError("The pack revision used for this run is not installed.")
+	return make_dataset_plan(run.params, pack)
+
+
+def preview(country, pack=None, size="small", seed=1, end_date=None, home_state=None, company=None,
+	unregistered=False, dataset=None):
+	from osduo_demo_gen.adapters import missing_capabilities
+	from osduo_demo_gen.packs import PackNotFound, find_pack
+
+	try:
+		pack_id = find_pack(country, pack)
+	except PackNotFound as e:
+		raise DemoDataError(str(e)) from e
+	data, params = resolve_params(pack_id, size, seed, end_date, home_state, company, False, unregistered, dataset)
+	plan = make_dataset_plan(params, data)
+	resolved = params.get("dataset") or {}
+	modules, scenarios = selection(load_pack(pack_id), resolved.get("modules"), resolved.get("scenarios"))
+	return {
+		"size": size, "months": params["months"], "end_date": params["end_date"],
+		"planned": len(plan), "by_doctype": dict(sorted(Counter(step.doctype for step in plan).items())),
+		"modules": modules, "scenarios": scenarios,
+		"warehouses": data["company"]["warehouses"],
+		"missing_capabilities": missing_capabilities(plan),
+	}
+
+
+def write_plan(run: Run, pack: dict, log=print, plan=None) -> dict:
+	from osduo_demo_gen.progress import duration, install_seconds
 	from osduo_demo_gen.writers import ApiWriter, WriteContext
 
-	from osduo_demo_gen.progress import duration, install_seconds
-
-	plan = plan_for(run, pack)
+	if plan is None:
+		plan = plan_for(run)
 	todo = len(plan) - len(set(run.done_map()) & {pd.key for pd in plan})
 	log(f"Plan: {len(plan)} documents" + (f", {todo} still to write" if todo < len(plan) else ""))
 	if todo:
@@ -385,8 +454,6 @@ def write_plan(run: Run, pack: dict, log=print) -> dict:
 
 
 def plan_start(run: Run):
-	from osduo_demo_gen.setup.company import date_range
-
 	return date_range(to_date(run.params.end_date), run.params.months)[0]
 
 
@@ -469,6 +536,7 @@ def removal_run(run_name=None):
 def verify(run_name: str | None = None):
 	from osduo_demo_gen.verify import verify_run
 
+	require_idle()
 	if not run_name:
 		runs = [r for r in active_runs() if r.status == "Completed"]
 		if not runs:

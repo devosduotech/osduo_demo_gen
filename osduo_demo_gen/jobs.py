@@ -125,7 +125,7 @@ class _JobLog:
 	def __call__(self, line: str):
 		line = str(line)
 		print(line)  # the worker log
-		self.state["lines"] = (self.state.get("lines") or [])[-(KEEP_LINES - 1):] + [line]
+		self.state["lines"] = [*(self.state.get("lines") or [])[-(KEEP_LINES - 1):], line]
 		self.state["message"] = line.strip()
 		self.publish(force=True)
 

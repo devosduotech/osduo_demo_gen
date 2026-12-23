@@ -18,7 +18,7 @@ import frappe
 
 from osduo_demo_gen.dates import to_date
 from osduo_demo_gen.planner import PlannedDoc
-from osduo_demo_gen.registry import Run
+from osduo_demo_gen.registry import Run, capture_side_effects
 
 
 class WriterAborted(Exception):
@@ -152,11 +152,12 @@ class ApiWriter:
 		self.stats: dict[str, float] = {"created": 0, "reused": 0, "failed": 0, "skipped": 0, "already": 0, "retried": 0, "transient": 0}
 
 	def build(self, pd: PlannedDoc, done: dict):
-		from osduo_demo_gen.writers import builders
+		from osduo_demo_gen.writers import builders, industry
 
+		module = industry if pd.builder.startswith("demo_") else builders
 		for attempt in range(1, RETRIES + 1):
 			try:
-				return getattr(builders, pd.builder)(resolve(pd.params, done), self.wctx, pd)
+				return getattr(module, pd.builder)(resolve(pd.params, done), self.wctx, pd)
 			except Exception as e:
 				frappe.db.rollback()
 				frappe.local.message_log = []
@@ -192,7 +193,8 @@ class ApiWriter:
 				continue
 
 			try:
-				doc = self.build(pd, done)
+				with capture_side_effects() as captured:
+					doc = self.build(pd, done)
 			except Exception as e:
 				self.run.record(
 					pd.key,
@@ -218,6 +220,16 @@ class ApiWriter:
 				else {0: "Created", 1: "Submitted", 2: "Cancelled"}[doc.docstatus]
 			)
 			self.run.record(pd.key, doc.doctype, doc.name, state)
+			self.run.record_side_effects(captured, doc)
+			if state == "Created" and doc.doctype in ("Customer", "Supplier"):
+				# ERPNext/India Compliance and the party builder create these in
+				# the same transaction; record ownership before its commit too.
+				for row in frappe.get_all(
+					"Dynamic Link",
+					filters={"link_doctype": doc.doctype, "link_name": doc.name, "parenttype": ["in", ("Address", "Contact")]},
+					fields=["parenttype", "parent"], distinct=True,
+				):
+					self.run.record(f"party:{pd.key}:{row.parenttype}:{row.parent}", row.parenttype, row.parent, "Created")
 			frappe.db.commit()
 			done[pd.key] = doc.name
 			self.stats["reused" if state == "Reused" else "created"] += 1

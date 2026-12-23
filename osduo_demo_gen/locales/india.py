@@ -28,15 +28,6 @@ def hsn_codes() -> frozenset[str]:
 		return frozenset(str(row["hsn_code"]) for row in json.load(f))
 
 
-@cache
-def indian_states() -> frozenset[str]:
-	try:
-		from india_compliance.gst_india.constants import STATE_NUMBERS
-	except ImportError:
-		return frozenset()
-	return frozenset(STATE_NUMBERS) - {"Other Countries", "Other Territory"}
-
-
 class IndiaLocale(Locale):
 	code = "IN"
 	country = "India"
@@ -207,7 +198,7 @@ class IndiaLocale(Locale):
 
 		gstin = frappe.db.get_value(
 			"Address",
-			{"name": ["in", frappe.get_all("Dynamic Link", {"link_doctype": "Company", "link_name": company, "parenttype": "Address"}, pluck="parent") or [""]],
+			{"name": ["in", frappe.get_all("Dynamic Link", filters={"link_doctype": "Company", "link_name": company, "parenttype": "Address"}, pluck="parent") or [""]],
 			 "is_your_company_address": 1, "gstin": ["is", "set"]},
 			"gstin",
 		)
@@ -348,9 +339,8 @@ class IndiaLocale(Locale):
 
 	def validate_pack(self, pack: dict, check):
 		"""Home state, HSN codes and GST rates (india_compliance's), Indian bank details."""
-		states = indian_states()
 		state = (pack.get("company") or {}).get("home_state")
-		check(isinstance(state, str) and state and (not states or state in states), "company.home_state", f"unknown state {state!r}")
+		check(isinstance(state, str) and state in geo.CITIES, "company.home_state", f"unknown state {state!r}")
 		known_hsn = hsn_codes()
 		for i, f in enumerate((pack.get("catalog") or {}).get("families") or []):
 			p = f"catalog.families[{i}]"

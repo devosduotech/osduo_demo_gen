@@ -9,6 +9,7 @@ app_license = "gpl-3.0"
 
 required_apps = ["erpnext"]
 before_install = "osduo_demo_gen.install.before_install"
+before_app_install = "osduo_demo_gen.install.check_companion_install"
 before_uninstall = "osduo_demo_gen.install.before_uninstall"
 
 # The apps screen shows DemoGen. No setup_wizard_text: it is not offered as a
@@ -24,6 +25,11 @@ add_to_apps_screen = [
 ]
 
 setup_wizard_complete = "osduo_demo_gen.api.after_setup_wizard"
+doc_events = {
+	"Item Price": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Repost Item Valuation": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Serial and Batch Bundle": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+}
 
 # The dock, the rail down the left of the desk, is a document rather than a hook. Author it in
 # Manage Dock on a developer-mode site and press Export to App, and it is written to

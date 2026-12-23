@@ -82,7 +82,15 @@ def remove_transaction(doctype: str, name: str, run_docs: set, stock: StockTouch
 
 	for ledger, type_field, no_field in VOUCHER_ROWS:
 		if frappe.db.table_exists(ledger):
-			frappe.db.delete(ledger, {type_field: doctype, no_field: name})
+			filters = {type_field: doctype, no_field: name}
+			if ledger in ("Serial and Batch Bundle", "Repost Item Valuation"):
+				for child_name in frappe.get_all(ledger, filters=filters, pluck="name"):
+					child = frappe.get_doc(ledger, child_name)
+					if refs := outside_references(child, run_docs | {(doctype, name)}):
+						raise LinkExistsError(f"{ledger} {child_name} is referred to by {', '.join(refs[:3])}")
+					hard_delete(child)
+			else:
+				frappe.db.delete(ledger, filters)
 	hard_delete(doc)
 
 

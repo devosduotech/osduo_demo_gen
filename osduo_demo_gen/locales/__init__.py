@@ -102,7 +102,7 @@ class Locale:
 	timezone = ""  # for the setup wizard of a snapshot build site
 	wizard_chart = "Standard"  # chart of accounts of a snapshot build site's wizard company
 	# ledgers of the opening funding entry, by account_name (the chart's own names)
-	funding_accounts = {"share_capital": "Capital Stock", "term_loan": "Secured Loans"}
+	funding_accounts = {"share_capital": "Capital Stock", "term_loan": "Secured Loans"}  # noqa: RUF012
 
 	def company_fields(self, params) -> dict:
 		"""Fields of the new demo Company beyond its name and abbreviation."""

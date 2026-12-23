@@ -1,4 +1,4 @@
-// DemoGen desk page: status, install (small, medium), verify, uninstall,
+// OSDuo DemoGen Desk page: plan, generate, verify and remove,
 // progress of the background job, history and help. Server side: osduo_demo_gen.api.
 
 const DG_API = "osduo_demo_gen.api.";
@@ -9,7 +9,7 @@ const DG_WAIT_HINT_S = 10; // a queued job that has not started by then: no work
 frappe.pages["demo-gen"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __("Demo Data Generator (DemoGen)"),
+		title: __("OSDuo DemoGen"),
 		single_column: true,
 	});
 	wrapper.demo_gen = new DemoGenPage(page);
@@ -74,6 +74,7 @@ class DemoGenPage {
 				.demo-gen .progress { height: 8px; margin: 8px 0; }
 			</style>
 			<div class="dg-intro dg-muted" style="margin-bottom: var(--margin-lg)"></div>
+			<div class="dg-safety dg-note"></div>
 			<div class="dg-job"></div>
 			<div class="dg-status"></div>
 			<div class="dg-install"></div>
@@ -84,9 +85,9 @@ class DemoGenPage {
 			.find(".dg-intro")
 			.html(
 				__(
-					"{0} generates realistic demo data for ERPNext. It creates a new demo company, fills it with data and makes it your default company. Your own companies and data are not changed. You can uninstall the demo at any time: that removes everything it created and restores your previous default company.",
+					"{0} creates fictional ERPNext business transactions in a separate company and makes it the default while installed. Removal backs up the database, deletes registered demo documents and retains the company shell.",
 					[
-						'<a href="https://github.com/devosduotech/osduo_demo_gen" target="_blank" rel="noopener">DemoGen</a>',
+						'<a href="https://github.com/devosduotech/osduo_demo_gen" target="_blank" rel="noopener">OSDuo DemoGen</a>',
 					]
 				)
 			);
@@ -105,16 +106,23 @@ class DemoGenPage {
 			return; // frappe shows the error
 		}
 		const was_active = this.state && this.state.job.active;
+		const safety_changed = this.state && (this.state.authorized !== state.authorized ||
+			this.state.egress_attested !== state.egress_attested);
 		this.state = state;
+		this.$body.find(".dg-safety").text(state.authorized && state.egress_attested
+			? __("Demo site authorized. Outbound isolation has been attested by the site operator.")
+			: __("Demo operations are disabled. The site operator must configure outbound isolation and authorize this site."));
 		this.render_job();
 		this.render_status();
 		this.render_history();
 		if (!state.job.active) {
-			if (was_active || !this.form) this.render_install();
+			if (was_active || safety_changed || !this.form) this.render_install();
 		} else {
 			this.$body.find(".dg-install").empty();
 			this.form = null;
-			this.poll = setTimeout(() => this.refresh(), DG_POLL_MS);
+		}
+		if (frappe.get_route()[0] === "demo-gen") {
+			this.poll = setTimeout(() => this.refresh(), state.job.active ? DG_POLL_MS : 15000);
 		}
 	}
 
@@ -131,7 +139,7 @@ class DemoGenPage {
 		const $job = this.$body.find(".dg-job").empty();
 		const job = this.state.job;
 		if (!job.action || !job.status) return;
-		const action = job.action === "uninstall" ? __("Uninstall") : __("Install");
+		const action = { uninstall: __("Removal"), install: __("Generation"), site: __("Site operation") }[job.action];
 		const $card = $(`<div class="frappe-card dg-card"><h4></h4><div class="dg-body"></div></div>`).appendTo($job);
 		const $b = $card.find(".dg-body");
 		const title = {
@@ -248,10 +256,12 @@ class DemoGenPage {
 			const button = (label, cls, fn) =>
 				$(`<button class="btn btn-sm ${cls}"></button>`).text(label).prop("disabled", busy).on("click", fn).appendTo($a);
 			if (run.status === "Completed") button(__("Verify"), "btn-default", () => this.verify(run, $card));
-			if (run.stopped || run.status === "Failed") {
-				if (run.status !== "Uninstalling") button(__("Resume install"), "btn-primary", () => this.resume(run));
+			if (this.state.authorized && this.state.egress_attested) {
+				if (["Failed", "Partial", "Interrupted", "Planned"].includes(run.status) || (run.stopped && run.status === "Running")) {
+					button(__("Resume generation"), "btn-primary", () => this.resume(run));
+				}
+				button(["Uninstalling", "Removal Failed"].includes(run.status) ? __("Retry removal") : __("Preview removal"), "btn-danger", () => this.uninstall(run));
 			}
-			button(run.status === "Uninstalling" ? __("Retry uninstall") : __("Uninstall"), "btn-danger", () => this.uninstall(run));
 			if (run.company_exists) {
 				button(__("Open company"), "btn-default", () => frappe.set_route("Form", "Company", run.company));
 			}
@@ -272,7 +282,7 @@ class DemoGenPage {
 	}
 
 	color(run) {
-		if (run.stopped || run.status === "Failed") return "red";
+		if (run.stopped || ["Failed", "Partial", "Interrupted", "Removal Failed"].includes(run.status)) return "red";
 		return { Completed: "green", Running: "orange", Planned: "orange", Uninstalling: "orange" }[run.status] || "gray";
 	}
 
@@ -305,25 +315,27 @@ class DemoGenPage {
 		}
 	}
 
-	uninstall(run) {
-		const company = run.company || "";
+	async uninstall(run) {
+		const target = run.company || run.name;
+		const summary = await frappe.xcall(DG_API + "preview_uninstall", { run: run.name });
+		const count = (docs) => Object.values(docs).reduce((total, value) => total + value, 0);
+		const preview = [
+			__("Registered for removal: {0}. Reused records retained: {1}.", [count(summary.owned), count(summary.reused)]),
+			__("A database backup is required."),
+		];
+		if (summary.company_shell_retained) preview.push(__("The demo company shell and implicit setup will be retained."));
+		if (summary.conflicts.length) {
+			frappe.msgprint(dg_message_html([__("Removal is blocked by references:"), ...summary.conflicts.slice(0, 20)].join("\n")));
+			return;
+		}
 		const d = new frappe.ui.Dialog({
 			title: __("Uninstall {0}", [run.name]),
 			fields: [
 				{
 					fieldtype: "HTML",
-					options: `<p>${
-						run.wizard
-							? __("This removes the demo's documents from {0}, one by one; your own documents stay.", [
-									`<strong>${frappe.utils.escape_html(company)}</strong>`,
-							  ])
-							: __(
-									"This deletes the demo company {0} with all its documents and restores your previous default company.",
-									[`<strong>${frappe.utils.escape_html(company)}</strong>`]
-							  )
-					}</p>`,
+					options: preview.map((line) => `<p>${frappe.utils.escape_html(line)}</p>`).join(""),
 				},
-				{ fieldname: "confirm_company", fieldtype: "Data", label: __("Type the company name to confirm"), reqd: 1 },
+				{ fieldname: "confirm_company", fieldtype: "Data", label: __("Type {0} to confirm", [target]), reqd: 1 },
 			],
 			primary_action_label: __("Uninstall"),
 			primary_action: async (values) => {
@@ -356,7 +368,7 @@ class DemoGenPage {
 		this.form = null;
 		if (this.state.runs.length) {
 			$i.append(
-				`<p class="dg-muted">${__("One demo at a time: uninstall it to install another (the CLI can do more).")}</p>`
+				`<p class="dg-muted">${__("Remove the active run before starting another.")}</p>`
 			);
 			return;
 		}
@@ -366,7 +378,7 @@ class DemoGenPage {
 		const countries = this.options.countries;
 		const $card = $(`<div class="frappe-card dg-card"><h4>${__("Install demo data")}</h4>
 			<div class="dg-form"></div><div class="dg-size dg-muted"></div><div class="dg-warning"></div>
-			<div class="dg-note"></div><div class="dg-actions"></div></div>`).appendTo($i);
+			<div class="dg-note"></div><div class="dg-actions"></div><div class="dg-preview"></div></div>`).appendTo($i);
 		$card.find(".dg-note").html(
 			__(
 				"While the demo is installed you can switch the default company back at any time (Global Defaults). Installing into your own company is not offered here (CLI only)."
@@ -389,7 +401,8 @@ class DemoGenPage {
 					reqd: 1,
 					change: () => this.on_country(),
 				},
-				{ fieldname: "pack", fieldtype: "Select", label: __("Pack"), reqd: 1, change: () => this.on_pack() },
+				{ fieldname: "industry", fieldtype: "Select", label: __("Industry"), reqd: 1, change: () => this.on_industry() },
+				{ fieldname: "pack", fieldtype: "Select", label: __("Industry pack"), reqd: 1, change: () => this.on_pack() },
 				{ fieldname: "size", fieldtype: "Select", label: __("Size"), reqd: 1, change: () => this.on_size() },
 				{ fieldname: "registered", fieldtype: "Check", label: __("Registered for tax"), default: 1 },
 				{ fieldtype: "Column Break" },
@@ -408,13 +421,25 @@ class DemoGenPage {
 					label: __("Data up to"),
 					default: frappe.datetime.get_today(),
 				},
+				{ fieldtype: "Section Break", label: __("Custom volumes") },
+				...Object.entries(this.options.limits).map(([fieldname, [low, high]]) => ({
+					fieldname, fieldtype: "Int", label: __(fieldname.replaceAll("_", " ")), hidden: 1,
+					description: __("{0}–{1}. Leave blank for the pack default.", [low, high]),
+				})),
+				{ fieldtype: "Section Break", label: __("Optional modules and scenarios") },
+				{ fieldname: "selection", fieldtype: "HTML" },
 			],
 		});
 		form.make();
 		this.form = form;
 		this.$install_card = $card;
+		$(`<button class="btn btn-default btn-sm dg-preview-button"></button>`)
+			.text(__("Preview generation"))
+			.on("click", () => this.preview())
+			.appendTo($card.find(".dg-actions"));
 		$(`<button class="btn btn-primary btn-sm"></button>`)
-			.text(__("Install"))
+			.addClass("dg-install-button")
+			.text(__("Generate"))
 			.on("click", () => this.install())
 			.appendTo($card.find(".dg-actions"));
 		this.on_country();
@@ -432,10 +457,10 @@ class DemoGenPage {
 	on_country() {
 		const c = this.country();
 		if (!c) return;
-		const pack = this.form.get_field("pack");
-		pack.df.options = c.packs.map((p) => ({ value: p.name, label: `${p.name}: ${p.title || ""}` }));
-		pack.refresh();
-		this.form.set_value("pack", c.default_pack || c.packs[0].name);
+		const industry = this.form.get_field("industry");
+		industry.df.options = [...new Set(c.packs.map((pack) => pack.industry))].sort();
+		industry.refresh();
+		this.form.set_value("industry", (c.packs.find((p) => p.name === c.default_pack) || c.packs[0]).industry);
 		const home = this.form.get_field("home_state");
 		home.df.options = c.home_states;
 		home.refresh();
@@ -459,7 +484,19 @@ class DemoGenPage {
 		if (c.site_problem) {
 			$w.append($(`<div class="dg-note" style="color: var(--red-600)"></div>`).text(c.site_problem));
 		}
-		this.$install_card.find(".dg-actions .btn").prop("disabled", !!(c.missing_apps.length || c.site_problem));
+		this.$install_card.find(".dg-install-button").prop("disabled", !!(c.missing_apps.length ||
+			c.site_problem || !this.state.authorized || !this.state.egress_attested));
+		this.on_industry();
+	}
+
+	on_industry() {
+		const c = this.country();
+		const choices = c.packs.filter((p) => p.industry === this.form.get_value("industry"));
+		if (!choices.length) return;
+		const pack = this.form.get_field("pack");
+		pack.df.options = choices.map((p) => ({ value: p.name, label: p.title }));
+		pack.refresh();
+		this.form.set_value("pack", (choices.find((p) => p.name === c.default_pack) || choices[0]).name);
 		this.on_pack();
 	}
 
@@ -471,31 +508,73 @@ class DemoGenPage {
 		size.refresh();
 		if (!p.sizes.find((s) => s.size === this.form.get_value("size"))) this.form.set_value("size", p.sizes[0].size);
 		this.form.set_value("home_state", p.home_state);
+		const $selection = this.form.get_field("selection").$wrapper.empty();
+		$selection.append($("<p>").text(__("Required modules: {0}", [p.core_modules.join(", ")])));
+		for (const [kind, list] of [
+			["modules", p.available_modules.filter((module) => !p.core_modules.includes(module))],
+			["scenarios", p.scenarios],
+		]) {
+			const $section = $("<div>").appendTo($selection);
+			$section.append($("<strong>").text(__(kind) + ": "));
+			if (!list.length) $section.append($("<span>").text(__("None offered for this pack")));
+			for (const key of list) {
+				$("<label class='checkbox-inline'>")
+					.append($("<input type='checkbox' checked>").attr({ "data-kind": kind, value: key }))
+					.append(document.createTextNode(" " + __(key)))
+					.appendTo($section);
+			}
+		}
 		this.on_size();
 	}
 
 	on_size() {
 		const p = this.pack();
 		const s = p && p.sizes.find((x) => x.size === this.form.get_value("size"));
-		this.$install_card
-			.find(".dg-size")
-			.text(
-				s
-					? __("{0}: {1} months of data, about {2} documents, about {3} to install. Large is CLI only.", [
-							s.size,
-							s.months,
-							s.documents.toLocaleString(),
-							s.time,
-					  ])
-					: ""
-			);
+		for (const key of Object.keys(this.options.limits)) {
+			this.form.set_df_property(key, "hidden", s?.size !== "custom" || (key === "projects" && !p.scenarios.includes("projects")));
+		}
+		this.$install_card.find(".dg-size").text(s ? __("{0}: {1} months by default. Preview to count planned documents.", [s.size, s.months]) : "");
+		this.$install_card.find(".dg-preview").empty();
 	}
 
-	async install(force = 0) {
+	request_values() {
 		const values = this.form.get_values();
 		if (!values) return;
 		values.unregistered = values.registered ? 0 : 1;
 		delete values.registered;
+		delete values.industry;
+		const pack = this.pack();
+		const dataset = {};
+		if (pack.scenarios.length) {
+			const $choices = this.form.get_field("selection").$wrapper;
+			for (const key of ["modules", "scenarios"]) {
+				dataset[key] = $choices.find(`input[data-kind="${key}"]:checked`).map((_, row) => row.value).get();
+			}
+		}
+		for (const key of Object.keys(this.options.limits)) {
+			if (values.size === "custom" && values[key]) dataset[key] = Number(values[key]);
+			delete values[key];
+		}
+		if (Object.keys(dataset).length) values.dataset = JSON.stringify(dataset);
+		return values;
+	}
+
+	async preview() {
+		const values = this.request_values();
+		if (!values) return;
+		const result = await frappe.xcall(DG_API + "preview_install", values);
+		const $summary = this.$install_card.find(".dg-preview").empty();
+		$summary.append($("<p>").text(__("{0} planned documents over {1} months. Company setup documents may add to this count.", [result.planned, result.months])));
+		$summary.append($("<p>").text(__("Resolved modules: {0}. Scenarios: {1}.", [result.modules.join(", "), result.scenarios.join(", ") || __("Core only")])));
+		$summary.append($("<p>").text(__("Operational warehouses: {0}", [result.warehouses.join(", ")])));
+		for (const problem of result.missing_capabilities) $summary.append($("<p class='text-danger'>").text(problem));
+		const $counts = $("<ul>").appendTo($summary);
+		for (const [doctype, count] of Object.entries(result.by_doctype)) $counts.append($("<li>").text(`${doctype}: ${count}`));
+	}
+
+	async install(force = 0) {
+		const values = this.request_values();
+		if (!values) return;
 		let r;
 		try {
 			r = await frappe.xcall(DG_API + "start_install", { ...values, force });
@@ -558,7 +637,7 @@ class DemoGenPage {
 				"DemoGen is separate from ERPNext's built-in demo data: it never uses ERPNext's 'Delete Demo Data' item. Remove DemoGen data here or with the command line."
 			)}</p>
 			<p><strong>${__("Sizes")}</strong>: ${__(
-				"small: 3 months, about 300 documents, about 1 minute; medium: 12 months, about 1,200 documents, about 5 minutes; large: 24 months, about 19,000 documents, 1 to 2 hours (command line only)."
+				"Small: 3 months; medium: 12 months; large: 24 months. Custom volumes can be previewed before generation."
 			)}</p>
 			<p><strong>${__("The same from the command line")}</strong></p>
 			<p>${code("bench --site SITE demo-gen install --country IN --size medium")}<br>
@@ -566,14 +645,10 @@ class DemoGenPage {
 			${code("bench --site SITE demo-gen verify")}<br>
 			${code("bench --site SITE demo-gen uninstall")}<br>
 			${code("bench --site SITE demo-gen history")}</p>
-			<p><strong>${__("Command line only")}</strong>: ${code("--size large")}, ${code("--use-wizard-company")} ${__(
-				"(into your own company)"
-			)}, ${code(
-				"uninstall --registry-only"
-			)}, ${code("uninstall --no-backup")}.</p>
+			<p>${code("bench --site SITE demo-gen uninstall --preview")}</p>
 			<p><strong>${__("Snapshots")}</strong>: ${__(
-				"ready-made demo sites to restore in seconds, in the monthly snapshots-v16-YYYY-MM releases on GitHub, or built with"
-			)} ${code("bench demo-gen snapshot build --country IN --size medium")}.</p>
+				"Snapshot building and restoration are disabled in this release candidate."
+			)}</p>
 			<p><a href="${DG_README}" target="_blank" rel="noopener">${__("README: the full guide")}</a></p>
 		`);
 		this.$body.find(".dg-help").replaceWith($help);

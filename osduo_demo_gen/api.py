@@ -13,8 +13,7 @@ from osduo_demo_gen import jobs
 from osduo_demo_gen.coordinator import authorized, busy, require_authorized, require_idle
 from osduo_demo_gen.registry import DONE_STATES, Run
 
-PAGE_SIZES = ("small", "medium")  # the quick sizes; large and snapshots stay CLI-only
-SIZE_NOTES = {"small": (300, "1 min"), "medium": (1200, "5 min")}  # documents, time (README "Sizes")
+PAGE_SIZES = ("small", "medium", "large", "custom")
 STALE_STATUSES = ("Running", "Uninstalling", "Planned")
 # country -> (the tax, the company's tax ID), for the registration option and the run card
 TAX_NAMES = {"IN": ("GST", "GSTIN"), "AE": ("VAT", "TRN"), "DE": ("VAT", "USt-IdNr."), "US": ("sales tax", "EIN")}
@@ -89,8 +88,9 @@ def get_state() -> dict:
 def get_install_options() -> dict:
 	"""Countries, their packs, sizes and home states for the install form."""
 	_check()
-	from osduo_demo_gen.locales import get_locale
 	from osduo_demo_gen import service
+	from osduo_demo_gen.config import CORE, LIMITS, selection
+	from osduo_demo_gen.locales import get_locale
 	from osduo_demo_gen.packs import default_packs, list_packs, load_pack
 
 
@@ -126,21 +126,22 @@ def get_install_options() -> dict:
 			{
 				"name": p["pack"],
 				"title": p["title"],
+				"industry": p["industry"],
 				"home_state": pack["company"]["home_state"],
+				"core_modules": CORE,
+				"available_modules": selection(pack)[0],
+				"scenarios": list(pack.get("scenarios", {})),
 				"sizes": [
-					{
-						"size": s,
-						"months": pack["sizes"][s]["months"],
-						"documents": SIZE_NOTES[s][0],
-						"time": SIZE_NOTES[s][1],
-					}
+					{"size": s, "months": pack["sizes"].get(s, pack["sizes"]["small"])["months"]}
 					for s in PAGE_SIZES
-					if s in pack["sizes"]
 				],
 			}
 		)
 	order = ["IN", "US", "AE", "DE"]
-	return {"countries": sorted(countries.values(), key=lambda c: order.index(c["code"]) if c["code"] in order else 99)}
+	return {
+		"countries": sorted(countries.values(), key=lambda c: order.index(c["code"]) if c["code"] in order else 99),
+		"limits": LIMITS,
+	}
 
 
 def _unregistered_option(locale) -> dict:
@@ -162,7 +163,7 @@ def _tax_id(country: str | None, company: str | None) -> str | None:
 		gstin = frappe.db.get_value("Company", company, "gstin")
 		if gstin:
 			return gstin
-		addresses = frappe.get_all("Dynamic Link", {"link_doctype": "Company", "link_name": company, "parenttype": "Address"}, pluck="parent")
+		addresses = frappe.get_all("Dynamic Link", filters={"link_doctype": "Company", "link_name": company, "parenttype": "Address"}, pluck="parent")
 		if not addresses:
 			return None
 		own = {"name": ["in", addresses], "is_your_company_address": 1, "gstin": ["is", "set"]}
@@ -191,6 +192,7 @@ def start_install(
 	company_name: str | None = None,
 	unregistered: int = 0,
 	force: int = 0,
+	dataset: dict | str | None = None,
 ) -> dict:
 	"""Check the install as the CLI would, then queue it.
 
@@ -203,17 +205,18 @@ def start_install(
 	require_authorized()
 	require_idle()
 	if size not in PAGE_SIZES:
-		frappe.throw(_("The page installs small or medium demos; use the CLI for {0}").format(size))
+		frappe.throw(_("Unknown dataset size."))
 	options = dict(
 		country=country,
 		pack=pack or None,
 		size=size,
-		seed=int(seed or 1),
+		seed=seed,
 		end_date=end_date or None,
 		home_state=home_state or None,
 		company=(company_name or "").strip() or None,
 		unregistered=bool(int(unregistered or 0)),
 		force=bool(int(force or 0)),
+		dataset=dataset,
 	)
 	confirm = _dry_run(options)
 	if confirm:
@@ -241,6 +244,7 @@ def resume_install(run: str) -> dict:
 		company=None if params.get("use_wizard_company") else params.get("company"),
 		use_wizard_company=bool(params.get("use_wizard_company")),
 		unregistered=params.get("registration") == "unregistered",
+		dataset=params.get("dataset"),
 		force=True,  # confirmed when the install was first started
 	)
 	jobs.enqueue("install", "osduo_demo_gen.jobs.install_job", live_run=run, **options)
@@ -253,11 +257,12 @@ def start_uninstall(run: str, confirm_company: str) -> dict:
 	_check()
 	require_authorized()
 	require_idle()
-	company = frappe.db.get_value("Demo Data Run", run, "company")
-	if not company:
+	record = frappe.db.get_value("Demo Data Run", run, ["name", "company"], as_dict=True)
+	if not record:
 		frappe.throw(_("No demo run {0}").format(run))
-	if (confirm_company or "").strip() != company:
-		frappe.throw(_("Type the company name {0} exactly to confirm").format(frappe.bold(company)))
+	target = record.company or record.name
+	if (confirm_company or "").strip() != target:
+		frappe.throw(_("Type {0} exactly to confirm").format(frappe.bold(frappe.utils.escape_html(target))))
 	jobs.enqueue("uninstall", "osduo_demo_gen.jobs.uninstall_job", live_run=run, run_name=run)
 	return {"queued": True}
 
@@ -270,6 +275,20 @@ def preview_uninstall(run: str) -> dict:
 	from osduo_demo_gen.uninstall import preview
 
 	return preview(removal_run(run))
+
+
+@frappe.whitelist(methods=["POST"])
+def preview_install(country: str, pack: str | None = None, size: str = "small", seed: int = 1,
+	end_date: str | None = None, home_state: str | None = None, company_name: str | None = None,
+	unregistered: int = 0, dataset: dict | str | None = None) -> dict:
+	_check()
+	from osduo_demo_gen import service
+
+	try:
+		return service.preview(country, pack, size, seed, end_date, home_state, company_name,
+			bool(int(unregistered)), dataset)
+	except service.DemoDataError as e:
+		frappe.throw(str(e))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -323,6 +342,7 @@ def _dry_run(options: dict) -> dict | None:
 			options["company"],
 			False,
 			options["unregistered"],
+			options["dataset"],
 		)
 		ask(lambda: service.site_in_use(params, False, log=lambda *_: None))
 		run = service.find_resumable(params)

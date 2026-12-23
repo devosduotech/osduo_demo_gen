@@ -1,6 +1,7 @@
 import datetime as dt
-
-from frappe.tests import UnitTestCase
+from importlib.util import find_spec
+from unittest import TestCase as UnitTestCase
+from unittest import skipUnless
 
 from osduo_demo_gen import snapshot
 
@@ -51,6 +52,7 @@ class TestBuildHelpers(UnitTestCase):
 
 
 class TestTransientErrors(UnitTestCase):
+	@skipUnless(find_spec("frappe"), "Frappe is not installed")
 	def test_frappe_wrapped_conflicts_are_transient(self):
 		import frappe
 		from pymysql.err import OperationalError
@@ -66,3 +68,20 @@ class TestTransientErrors(UnitTestCase):
 		self.assertTrue(is_transient(wrapped))
 		self.assertFalse(is_transient(frappe.ValidationError("Negative stock")))
 		self.assertFalse(is_transient(OperationalError(1146, "Table doesn't exist")))
+
+
+class TestSnapshotSecurity(UnitTestCase):
+	def test_no_available_snapshot_mutations(self):
+		for method in ("build", "dump", "new_site"):
+			self.assertFalse(hasattr(snapshot, method))
+
+	@skipUnless(find_spec("frappe"), "Frappe is not installed")
+	def test_commands_refuse_before_contacting_bench(self):
+		from click.testing import CliRunner
+
+		from osduo_demo_gen.commands import demo_gen
+
+		for command in ("build", "new-site"):
+			result = CliRunner().invoke(demo_gen, ["snapshot", command])
+			self.assertEqual(result.exit_code, 1, result.output)
+			self.assertIn("disabled", result.output)

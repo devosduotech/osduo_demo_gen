@@ -10,6 +10,7 @@ from typing import Any
 
 import frappe
 from frappe.utils.nestedset import get_root_of
+
 from osduo_demo_gen.compat import append_template_taxes, mapper
 
 
@@ -80,16 +81,13 @@ def _add_contact(party_doc, contact: dict | None):
 			"last_name": contact.get("last_name"),
 			"is_primary_contact": 1,
 			"email_ids": [{"email_id": contact["email"], "is_primary": 1}] if contact.get("email") else [],
-			"phone_nos": [{"phone": contact["mobile"], "is_primary_mobile_no": 1}]
-			if contact.get("mobile")
-			else [],
 			"links": [{"link_doctype": party_doc.doctype, "link_name": party_doc.name}],
 		}
 	)
 	insert(doc)
 	field = f"{party_doc.doctype.lower()}_primary_contact"
 	party_doc.db_set(
-		{field: doc.name, "email_id": contact.get("email"), "mobile_no": contact.get("mobile")},
+		{field: doc.name, "email_id": contact.get("email")},
 		update_modified=False,
 	)
 
@@ -152,7 +150,9 @@ def item(p, w, pd):
 				"stock_uom": p.uom,
 				"is_stock_item": is_stock,
 				"is_sales_item": p.get("is_sales_item", 1),
-				"include_item_in_manufacturing": 0,
+				"include_item_in_manufacturing": int(bool(p.get("manufacturing"))),
+				"has_batch_no": int(bool(p.get("batch"))),
+				"create_new_batch": int(bool(p.get("create_batch"))),
 				"valuation_rate": p.cost,
 				**w.locale.item_fields(p, w),
 				"item_defaults": [defaults],
@@ -366,6 +366,9 @@ def purchase_order(p, w, pd):
 			}
 		)
 	doc.schedule_date = p.schedule_date
+	if p.get("project"):
+		for row in doc.items:
+			row.project = p.project
 	_price_list(doc, w)
 	w.locale.purchase_taxes(doc, w)  # India --unregistered: the not-recoverable template
 	return _save(doc, pd, fill_taxes=True)
@@ -445,6 +448,8 @@ def sales_order(p, w, pd):
 			}
 		)
 	doc.delivery_date = p.delivery_date
+	if p.get("project"):
+		doc.project = p.project
 	for row in doc.items:
 		row.delivery_date = p.delivery_date
 		row.warehouse = row.warehouse or w.default_warehouse
@@ -488,14 +493,15 @@ def invoice_from_delivery(p, w, pd):
 
 
 def counter_sales_invoice(p, w, pd):
+	warehouse = _warehouse(p, w)
 	doc = frappe.get_doc(
 		{
 			"doctype": "Sales Invoice",
 			"customer": p.customer,
 			"company": w.company,
 			"update_stock": 1,
-			"set_warehouse": w.default_warehouse,
-			"items": _lines(p.lines, w),
+			"set_warehouse": warehouse,
+			"items": _lines(p.lines, w, warehouse=warehouse),
 		}
 	)
 	_dated(doc, pd)

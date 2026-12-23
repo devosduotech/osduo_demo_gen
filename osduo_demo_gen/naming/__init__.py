@@ -377,7 +377,7 @@ def person(rng: random.Random, state: str) -> tuple[str, str]:
 
 
 # German umlauts are written out; other accents lose their mark (ş -> s, é -> e)
-_TRANSLITERATE = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "ı": "i"})
+_TRANSLITERATE = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "ı": "i"})  # noqa: RUF001
 
 
 def slug(text: str) -> str:
