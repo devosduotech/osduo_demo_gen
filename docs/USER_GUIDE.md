@@ -1,0 +1,26 @@
+# User guide
+
+Open **OSDuo DemoGen** in Desk as a System Manager, select country, industry/pack and size, and preview the plan. Currency follows the locale. The preview reports planned steps by DocType, resolved modules/scenarios and operational warehouses. Company setup and implicit ERPNext records are additional.
+
+| Size | Months | Volumes |
+| --- | ---: | --- |
+| Small | 3 | Pack small defaults |
+| Medium | 12 | Pack medium defaults |
+| Large | 24 | Pack large defaults; may take hours |
+| Custom | 1–24 | Starts from the pack’s small defaults; change selected volumes |
+
+Custom keys: `months` (1–24), `customers` (2–200), `suppliers` (1–60), `items` (1–300), `warehouses` (1–12), `projects` (1–20 where applicable), `sales_invoices` (20–4,000) and `purchase_invoices` (minimum trade bills, 1–1,000). Volumes configure the planner; replenishment, returns and implicit setup can add documents. There is at least one item per catalogue family and at least one customer per sales channel where possible. Warehouse count controls the pack's operational warehouses, excluding ERPNext defaults and office supplies. The total plan is capped at 35,000 steps. Batch scenarios also require **Activate Serial / Batch No for Item** in Stock Settings; preview reports this prerequisite.
+
+Example:
+
+```sh
+bench --site demo.localhost demo-gen preview --country IN --pack spice_manufacturing \
+  --size custom --seed 17 --end-date 2026-11-08 \
+  --dataset '{"months":6,"items":30,"sales_invoices":80,"scenarios":["quality"]}'
+```
+
+Use the same options with `demo-gen install`. Selling, buying, accounting and stock run together. Optional modules and scenario keys depend on the pack; use `crm`, `manufacturing`, `quality`, `projects`, `retail`, and `service` as offered. Quality resolves manufacturing. App-specific employee counts, independent currency overrides and arbitrary tax rates are not exposed.
+
+`demo-gen status`, `history` and `verify` inspect the run. `Partial` means one or more required steps did not complete. `Interrupted` or an abandoned `Running` state can be retried with the same seed, end date, pack, options and company. A removal failure requires a removal retry, not a generation retry.
+
+Use `demo-gen uninstall --preview` and inspect ownership and conflicts before confirming `demo-gen uninstall`. In Desk, type the target company or run to confirm. Removal always makes a database backup. The company shell and implicit setup remain, and the previous default company is restored if the demo company is still selected. Use a new demo company name when generating again.

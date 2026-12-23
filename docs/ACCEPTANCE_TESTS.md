@@ -1,0 +1,41 @@
+# Acceptance tests
+
+Standalone:
+
+```sh
+python3 -m unittest discover -s osduo_demo_gen/tests
+python3 -m compileall -q osduo_demo_gen
+node --check osduo_demo_gen/osduo_demo_data/page/demo_gen/demo_gen.js
+uv build
+```
+
+Runtime: use a fresh v16 test Bench and the egress restrictions in [Security](SECURITY.md). Complete setup and disable the GST API in GST Settings before authorizing the site. To run the existing tests:
+
+```sh
+bench --site demo.localhost set-config -p allow_tests True
+bench --site demo.localhost run-tests --app osduo_demo_gen
+```
+
+Take a pre-run baseline of company/default company, watched transactions/ledgers, payment account child rows, tax settings and shared masters. Execute for both legacy India packs, the three Furniture Store locale variants on their corresponding sites, and all new India packs:
+
+```sh
+bench --site demo.localhost demo-gen preview --country IN --pack spice_manufacturing --size small --seed 17 --end-date 2026-11-08
+bench --site demo.localhost demo-gen install --country IN --pack spice_manufacturing --size small --seed 17 --end-date 2026-11-08
+bench --site demo.localhost demo-gen verify
+bench --site demo.localhost demo-gen uninstall --preview
+bench --site demo.localhost demo-gen uninstall --yes
+```
+
+For removal, run `demo-gen verify --run DD-RUN-...` after uninstall to check for residual owned records and voucher ledger rows. Compare non-demo values rather than expecting the app to delete the company shell. `tests.smoke.run` compares watched counts outside expected retention; `strict_site_restore: True` reports even those retained differences.
+
+| Test | Expected result |
+| --- | --- |
+| Site authorization, isolation | Disabled site refuses all mutations including force; enabled webhooks, custom notifications, gateway accounts, GST API and unknown apps block. Network probes from web/CLI/workers/scheduler cannot reach outside services. |
+| Concurrency and graceful interruption | Launch Electrical Distributor medium; wait for committed steps. A second CLI or Desk removal cannot acquire the site lock. Send SIGINT/SIGTERM and check Interrupted and preserved committed keys. Repeat after killing the process to verify abandonment detection; do not expect graceful handling on SIGKILL. |
+| Resume and determinism | Retry the same end date, seed and options; verify completed keys are reused. Attempt a different seed, duplicate install, removal retry as install, and unrelated existing company. Compare GL, aging and stock aggregates across same-input fresh runs. |
+| Partial execution | Induce a rejected write in the test harness; assert failed/skipped steps, partial/failed job state and a nonzero CLI outcome. Remove the condition and retry. |
+| Safe removal | Add a manual transaction to the demo company, an external reference to a generated voucher, and a manually attached contact. Confirm preview/refusal/retention as applicable, delete the test blockers manually, retry, then verify original records and settings. |
+| Desk | System Manager and unauthorized role; actual long worker, preview options, job/run progress, controlled resume, confirmation/backups, browser polling and verification. Confirm CLI runs appear in Desk while locked. |
+| Industry integrity | Reconcile BOM/Work Order/stock quantities, batches/expiry and quality links, outlet stock transfers, project material issues and linked billing. Unsupported workflows must remain outside the reported pass count. |
+
+`tests/test_execution.py` exercises coordinator exclusion using an independent MariaDB session. `tests/test_page_jobs.py` invokes job entry points inline; it does not replace a browser with live workers.

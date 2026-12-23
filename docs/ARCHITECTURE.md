@@ -1,0 +1,18 @@
+# Architecture
+
+| Layer | Location | Responsibility |
+| --- | --- | --- |
+| Catalogues | `osduo_demo_gen/packs/`, `industry_catalog.py` | YAML pack inheritance, curated industry profiles and schema validation |
+| Configuration | `config/__init__.py`, `locales/` | Validate options, limit volumes, resolve modules, select tax and currency behavior |
+| Planning | `planner/masters.py`, `planner/transactions.py`, `planner/industries.py` | Seeded RNG streams, plan keys and before-use dependencies; no database writes |
+| Execution | `setup/company.py`, `writers/`, `registry/` | Company setup; standard Frappe insert/submit and ERPNext mappings; transaction and ownership checkpoints |
+| Coordination | `coordinator.py`, `jobs.py`, `service.py` | Authorization, advisory lock, interrupt/stale recovery, worker progress and status transitions |
+| Entry points | `commands.py`, `api.py`, `osduo_demo_data/page/demo_gen/` | CLI and System Manager Desk UI over the service layer |
+| Verification/cleanup | `verify/`, `uninstall/` | ERPNext reports, ledger checks, plan integrity, backed-up registry deletion |
+| Snapshot compatibility | `snapshot.py` | Read-only version/identity helpers; disposable test-site setup helper; no snapshot mutation |
+
+The writer commits a step and its registry row together. Resume indexes live resolved keys; unresolved required steps become a failed or partial outcome. Setup components that require several ERPNext operations use the same registry where possible. Implicit core side effects need their own ownership and acceptance checks.
+
+MariaDB owns the mutation lock for the same session used to write the dataset. `COMMIT` does not release it; loss of the connection does. After acquiring the lock, the next mutation marks old `Running`/`Uninstalling` rows recoverable. Redis worker status is supplemental. See [Security](SECURITY.md) for the limits of the lock and integration boundary.
+
+Industry-specific data is declarative. Shared generators emit ERPNext documents via `writers/industry.py`; localization and trading still use the inherited writers. An adapter must declare its app and DocType dependencies, avoid external calls, preserve registry/transaction semantics, and have runtime cleanup and reconciliation tests before enablement.
