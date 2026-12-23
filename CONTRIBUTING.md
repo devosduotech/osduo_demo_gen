@@ -4,7 +4,7 @@ Contributions to DemoGen are welcome. You can help by reporting bugs, testing de
 improving documentation, sharing ideas, and explaining business scenarios the demo
 could support.
 
-Please [open an issue](https://github.com/thava/erpnext_demo_gen/issues) to share:
+Please [open an issue](https://github.com/devosduotech/osduo_demo_gen/issues) to share:
 
 - **Bug reports and test results**: include the command or Desk action, country,
   pack, size, seed, end date, app versions, and the error or failing `verify` check.

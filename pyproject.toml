@@ -1,14 +1,16 @@
 [project]
-name = "erpnext_demo_gen"
+name = "osduo_demo_gen"
 authors = [
-    { name = "Thava Alagu", email = "thavamuni@gmail.com"}
+    { name = "OSDuo Tech LLP" },
+    { name = "Thava Alagu", email = "thavamuni@gmail.com" },
 ]
+license = { file = "license.txt" }
 description = "Generates realistic, removable demo data for ERPNext v16+"
 requires-python = ">=3.14"
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
-    # "frappe~=16.0.0" # Installed and managed by bench.
+    "PyYAML>=6,<7",
 ]
 
 [build-system]

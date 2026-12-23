@@ -1,7 +1,7 @@
 # DemoGen: Demo Generator for ERPNext
 
-[![Tests: version-16](https://github.com/thava/erpnext_demo_gen/actions/workflows/tests-v16.yml/badge.svg?branch=main)](https://github.com/thava/erpnext_demo_gen/actions/workflows/tests-v16.yml)
-[![Tests: develop](https://github.com/thava/erpnext_demo_gen/actions/workflows/tests-develop.yml/badge.svg?branch=main)](https://github.com/thava/erpnext_demo_gen/actions/workflows/tests-develop.yml)
+[![Tests: version-16](https://github.com/devosduotech/osduo_demo_gen/actions/workflows/tests-v16.yml/badge.svg?branch=main)](https://github.com/devosduotech/osduo_demo_gen/actions/workflows/tests-v16.yml)
+[![Tests: develop](https://github.com/devosduotech/osduo_demo_gen/actions/workflows/tests-develop.yml/badge.svg?branch=main)](https://github.com/devosduotech/osduo_demo_gen/actions/workflows/tests-develop.yml)
 
 DemoGen is a Frappe app that fills an ERPNext site with realistic fictional business
 history for demonstrations, development, and testing. Generate a demo from the command
@@ -75,8 +75,8 @@ for another country, use its code and a matching site.
 ### 1. Install the app
 
 ```bash
-bench get-app https://github.com/thava/erpnext_demo_gen
-bench --site demo.localhost install-app erpnext_demo_gen
+bench get-app https://github.com/devosduotech/osduo_demo_gen
+bench --site demo.localhost install-app osduo_demo_gen
 ```
 
 ### 2. Generate a small demo
@@ -1096,8 +1096,8 @@ Download files from **Assets** on the appropriate GitHub release page:
 
 | Your Frappe/ERPNext branch | Release assets |
 | --- | --- |
-| version 16 | Monthly `snapshots-v16-YYYY-MM` sets in the [release list](https://github.com/thava/erpnext_demo_gen/releases); for example [November 2026](https://github.com/thava/erpnext_demo_gen/releases/tag/snapshots-v16-2026-11) |
-| develop | Rolling [snapshots-develop release](https://github.com/thava/erpnext_demo_gen/releases/tag/snapshots-develop) |
+| version 16 | Monthly `snapshots-v16-YYYY-MM` sets in the [release list](https://github.com/devosduotech/osduo_demo_gen/releases); for example [November 2026](https://github.com/devosduotech/osduo_demo_gen/releases/tag/snapshots-v16-2026-11) |
+| develop | Rolling [snapshots-develop release](https://github.com/devosduotech/osduo_demo_gen/releases/tag/snapshots-develop) |
 
 Keep the dump and its manifest together. Use the release's compatibility notes to
 choose a set for your bench. Up to the latest three monthly version-16 sets are retained.
@@ -1127,24 +1127,24 @@ For a develop bench, use `snapshots-develop` as the release tag instead.
 See which sets exist, then download one and make a site from it:
 
 ```bash
-gh release list -R thava/erpnext_demo_gen     # the snapshots-v16-YYYY-MM releases
+gh release list -R thava/osduo_demo_gen     # the snapshots-v16-YYYY-MM releases
 
 # India
-gh release download snapshots-v16-2026-11 -R thava/erpnext_demo_gen -p '*furniture_store-IN-large*'
+gh release download snapshots-v16-2026-11 -R thava/osduo_demo_gen -p '*furniture_store-IN-large*'
 # Downloads the dump (.sql.gz) and its manifest (.json).
 bench demo-gen snapshot new-site mumbai.localhost demo-furniture_store-IN-large-*.sql.gz
 # Creates mumbai.localhost with two years of data, in about 15 seconds.
 
 # United States
-gh release download snapshots-v16-2026-11 -R thava/erpnext_demo_gen -p '*furniture_store-US-large*'
+gh release download snapshots-v16-2026-11 -R thava/osduo_demo_gen -p '*furniture_store-US-large*'
 bench demo-gen snapshot new-site austin.localhost demo-furniture_store-US-large-*.sql.gz
 
 # UAE
-gh release download snapshots-v16-2026-11 -R thava/erpnext_demo_gen -p '*furniture_store-AE-large*'
+gh release download snapshots-v16-2026-11 -R thava/osduo_demo_gen -p '*furniture_store-AE-large*'
 bench demo-gen snapshot new-site dubai.localhost demo-furniture_store-AE-large-*.sql.gz
 
 # Germany
-gh release download snapshots-v16-2026-11 -R thava/erpnext_demo_gen -p '*furniture_store-DE-large*'
+gh release download snapshots-v16-2026-11 -R thava/osduo_demo_gen -p '*furniture_store-DE-large*'
 bench demo-gen snapshot new-site munich.localhost demo-furniture_store-DE-large-*.sql.gz
 ```
 
@@ -1167,11 +1167,11 @@ You can also build a reusable snapshot with your own seed and end date (see belo
 <summary>Advanced: version-16 nightly and develop refresh schedules</summary>
 
 **Nightly.** The pre-release
-[snapshots-v16-nightly](https://github.com/thava/erpnext_demo_gen/releases/tag/snapshots-v16-nightly) has the
+[snapshots-v16-nightly](https://github.com/devosduotech/osduo_demo_gen/releases/tag/snapshots-v16-nightly) has the
 Large version-16 snapshots built from this app's `main` branch.
 
 ```bash
-gh release download snapshots-v16-nightly -R thava/erpnext_demo_gen -p '*furniture_store-IN-large*'
+gh release download snapshots-v16-nightly -R thava/osduo_demo_gen -p '*furniture_store-IN-large*'
 bench demo-gen snapshot new-site mumbai.localhost demo-furniture_store-IN-large-*.sql.gz
 ```
 
@@ -1179,12 +1179,12 @@ bench demo-gen snapshot new-site mumbai.localhost demo-furniture_store-IN-large-
   changed, and every Sunday regardless, and replaces its earlier build. So there is one
   file per country and pack, each shows its own build date, and the data is at most a
   week old.
-- Update the app first (`bench update --apps erpnext_demo_gen`): a nightly snapshot can
+- Update the app first (`bench update --apps osduo_demo_gen`): a nightly snapshot can
   be newer than the latest tagged version of the app.
 - Use a monthly set when you want Medium, or a set that stays the same.
 
 **develop.** For the next major version, the pre-release
-[snapshots-develop](https://github.com/thava/erpnext_demo_gen/releases/tag/snapshots-develop)
+[snapshots-develop](https://github.com/devosduotech/osduo_demo_gen/releases/tag/snapshots-develop)
 has the same snapshots built on Frappe and ERPNext `develop`.
 
 - They are rebuilt every Sunday, and sooner when this app changes.
@@ -1310,10 +1310,10 @@ Run the tests on a development site that has the app installed and `allow_tests`
 (`bench --site demo.localhost set-config allow_tests true`):
 
 ```bash
-bench --site demo.localhost run-tests --app erpnext_demo_gen
+bench --site demo.localhost run-tests --app osduo_demo_gen
 # unit tests: planner, packs, generators
 
-bench --site demo.localhost execute erpnext_demo_gen.tests.smoke.run \
+bench --site demo.localhost execute osduo_demo_gen.tests.smoke.run \
       --kwargs '{"country": "IN", "pack": "furniture_store", "seed": 11}'
 # small install, verify, uninstall, then compare document counts
 # add "size": "medium" (or "large") to test a larger size

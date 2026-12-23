@@ -44,7 +44,7 @@ jobs:
       - uses: ./.github/actions/setup-bench
       - name: Unit tests
         working-directory: ${{ env.BENCH }}
-        run: bench --site ci.localhost run-tests --app erpnext_demo_gen
+        run: bench --site ci.localhost run-tests --app osduo_demo_gen
       - name: Smoke test, furniture_store small
         working-directory: ${{ env.BENCH }}
         run: bash "$GITHUB_WORKSPACE/.github/ci/smoke.sh" IN furniture_store small 1
