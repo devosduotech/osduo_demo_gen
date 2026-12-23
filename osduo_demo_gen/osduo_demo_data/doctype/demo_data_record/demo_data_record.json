@@ -68,7 +68,7 @@
    "fieldtype": "Select",
    "in_standard_filter": 1,
    "label": "State",
-   "options": "Created\nSubmitted\nCancelled\nReused\nFailed\nSkipped\nDeleted",
+   "options": "Created\nSubmitted\nCancelled\nReused\nFailed\nSkipped\nDeleted\nRetained",
    "read_only": 1
   },
   {

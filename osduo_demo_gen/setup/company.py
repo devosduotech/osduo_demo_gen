@@ -26,7 +26,6 @@ from osduo_demo_gen import naming
 from osduo_demo_gen.dates import to_date
 from osduo_demo_gen.locales import get_locale
 from osduo_demo_gen.registry import Run
-from osduo_demo_gen.setup.tax_templates import purge_orphans
 
 DEMO_LABEL = "Fictional company created by the osduo_demo_gen app. All names, tax IDs and figures are imaginary."
 
@@ -70,7 +69,6 @@ def setup_company(run: Run, pack: dict) -> str:
 		def create_company():
 			taken = set(frappe.get_all("Company", pluck="abbr"))
 			abbr = naming.abbreviation(company_name, taken)
-			purge_orphans(abbr)  # rows an earlier company with this abbreviation left (tax_templates.py)
 			return frappe.get_doc(
 				{
 					"doctype": "Company",
@@ -241,6 +239,7 @@ def setup_banking(run: Run, company: str, abbr: str, pack: dict):
 		"Account", {"company": company, "account_type": "Bank", "is_group": 1}, order_by="lft"
 	)
 	banking = run.params.get("banking") or {"modes_added": []}
+	mode_rows = banking.setdefault("mode_rows", {})
 	accounts = {}
 	for role in ("main", "collection"):
 		bank_name, label = cfg[role]["bank"], ACCOUNT_LABELS[role]
@@ -314,9 +313,10 @@ def setup_banking(run: Run, company: str, abbr: str, pack: dict):
 		doc: Any = frappe.get_doc("Mode of Payment", mode)
 		if not any(row.company == company for row in doc.accounts):
 			# Company.on_trash deletes these rows, so they need no registry entry
-			doc.append("accounts", {"company": company, "default_account": account})
+			row = doc.append("accounts", {"company": company, "default_account": account})
 			doc.flags.ignore_permissions = True
 			doc.save()
+			mode_rows[row.name] = account
 			banking["modes_added"] = sorted({*banking["modes_added"], mode})
 	run.update_params(banking=banking)
 	frappe.db.commit()

@@ -38,17 +38,17 @@ bench get-app india_compliance https://github.com/resilient-tech/india-complianc
 bench get-app osduo_demo_gen "$GITHUB_WORKSPACE" --skip-assets
 done_step
 
-if [ "${SKIP_SITES:-}" = 1 ]; then
-	# snapshot builds make their own sites (release workflow)
-	echo "bench ready: $BENCH (no sites, SKIP_SITES=1)"
-	exit 0
-fi
+enable_demo_tests() {
+	bench --site "$1" set-config allow_tests true
+	bench --site "$1" set-config -p osduo_demo_gen_enabled 1
+	bench --site "$1" set-config -p osduo_demo_gen_egress_isolated 1
+}
 
 step "new site $SITE"
 bench new-site "$SITE" --db-root-password "$DB_ROOT_PASSWORD" --admin-password admin \
 	--mariadb-user-host-login-scope='%' \
 	--install-app erpnext --install-app india_compliance --install-app osduo_demo_gen
-bench --site "$SITE" set-config allow_tests true  # bench run-tests requires it
+enable_demo_tests "$SITE"
 # a neutral wizard company; the demo installs its own company next to it, as on a real site
 bench --site "$SITE" execute osduo_demo_gen.snapshot.complete_setup \
 	--kwargs '{"pack": "furniture_store", "company": "CI Base Company Pvt Ltd"}'
@@ -58,7 +58,7 @@ step "new site $US_SITE"
 bench new-site "$US_SITE" --db-root-password "$DB_ROOT_PASSWORD" --admin-password admin \
 	--mariadb-user-host-login-scope='%' \
 	--install-app erpnext --install-app osduo_demo_gen
-bench --site "$US_SITE" set-config allow_tests true
+enable_demo_tests "$US_SITE"
 bench --site "$US_SITE" execute osduo_demo_gen.snapshot.complete_setup \
 	--kwargs '{"pack": "furniture_store_us", "company": "CI Base Company LLC"}'
 done_step
@@ -67,7 +67,7 @@ step "new site $AE_SITE"
 bench new-site "$AE_SITE" --db-root-password "$DB_ROOT_PASSWORD" --admin-password admin \
 	--mariadb-user-host-login-scope='%' \
 	--install-app erpnext --install-app osduo_demo_gen
-bench --site "$AE_SITE" set-config allow_tests true
+enable_demo_tests "$AE_SITE"
 bench --site "$AE_SITE" execute osduo_demo_gen.snapshot.complete_setup \
 	--kwargs '{"pack": "furniture_store_ae", "company": "CI Base Company LLC"}'
 done_step
@@ -76,7 +76,7 @@ step "new site $DE_SITE"
 bench new-site "$DE_SITE" --db-root-password "$DB_ROOT_PASSWORD" --admin-password admin \
 	--mariadb-user-host-login-scope='%' \
 	--install-app erpnext --install-app osduo_demo_gen
-bench --site "$DE_SITE" set-config allow_tests true
+enable_demo_tests "$DE_SITE"
 bench --site "$DE_SITE" execute osduo_demo_gen.snapshot.complete_setup \
 	--kwargs '{"pack": "furniture_store_de", "company": "CI Base Company GmbH"}'
 done_step

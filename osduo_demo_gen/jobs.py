@@ -91,8 +91,10 @@ def set_live(state: dict, publish: bool = True):
 
 def enqueue(action: str, method: str, live_run: str | None = None, **kwargs):
 	"""Queue a page job unless one is queued or running; record it as the live state."""
-	from osduo_demo_gen.service import DemoDataError
+	from osduo_demo_gen.coordinator import DemoDataError, require_authorized, require_idle
 
+	require_authorized()
+	require_idle()
 	if job_active():
 		raise DemoDataError("A DemoGen job is already queued or running on this site; wait for it to finish")
 	set_live(
@@ -201,4 +203,4 @@ def install_job(**options):
 def uninstall_job(run_name: str):
 	from osduo_demo_gen import service
 
-	_run_job("uninstall", lambda log: service.uninstall(run_name, log=log))
+	_run_job("uninstall", lambda log: service.uninstall(run_name, log=log, confirmed=True))

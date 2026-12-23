@@ -10,9 +10,11 @@ def before_install():
 
 
 def before_uninstall():
-	from osduo_demo_gen.coordinator import require_idle
+	from osduo_demo_gen.coordinator import authorized, require_idle
 	from osduo_demo_gen.registry import active_runs
 
+	if authorized():
+		frappe.throw("Disable OSDuo DemoGen in site configuration before uninstalling the app.")
 	require_idle()
 	if active_runs():
 		frappe.throw("Remove active demo runs before uninstalling OSDuo DemoGen.")

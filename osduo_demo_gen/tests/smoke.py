@@ -82,7 +82,6 @@ def run(
 	seed: int = 11,
 	end_date: str | None = None,
 	use_wizard_company: bool = False,
-	registry_only: bool = False,
 	unregistered: bool = False,
 ):
 	from osduo_demo_gen import service
@@ -109,7 +108,7 @@ def run(
 	for c in checks:
 		print(f"  {'ok  ' if c.ok else 'FAIL'} {c.name}: {c.detail}")
 
-	service.uninstall(run_doc.name, registry_only=registry_only, no_backup=True)
+	service.uninstall(run_doc.name, confirmed=True)
 	after = snapshot()
 	changed = {k: (before[k], after[k]) for k in before if before[k] != after[k]}
 	if changed:

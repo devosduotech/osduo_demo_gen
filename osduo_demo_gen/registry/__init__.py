@@ -19,8 +19,8 @@ from frappe.utils import now_datetime
 # because frappe._dict types every attribute as "maybe None".
 Row = Any
 
-ACTIVE_STATUSES = ("Planned", "Running", "Failed", "Completed", "Uninstalling")
-RESUMABLE_STATUSES = ("Planned", "Running", "Failed")
+RESUMABLE_STATUSES = ("Planned", "Interrupted", "Failed", "Partial")
+ACTIVE_STATUSES = (*RESUMABLE_STATUSES, "Running", "Completed", "Uninstalling", "Removal Failed")
 DONE_STATES = ("Created", "Submitted")
 # a plan key is satisfied by a document the run created or by an existing one it reused
 RESOLVED_STATES = (*DONE_STATES, "Cancelled", "Reused")
@@ -93,7 +93,9 @@ class Run:
 		values = {"status": status, **values}
 		if status == "Running" and not self.doc.started_at:
 			values["started_at"] = now
-		if status in ("Completed", "Failed", "Uninstalled"):
+		if status in ("Running", "Uninstalling"):
+			values["finished_at"] = None
+		if status in ("Completed", "Failed", "Interrupted", "Partial", "Removal Failed", "Uninstalled"):
 			values["finished_at"] = now
 		if error is not None:
 			values["error"] = error
@@ -180,7 +182,11 @@ class Run:
 			fields=["plan_key", "ref_doctype", "ref_name"],
 			order_by="seq asc",
 		)
-		return {r.plan_key: r.ref_name for r in rows}
+		return {
+			r.plan_key: r.ref_name
+			for r in rows
+			if r.ref_name and frappe.db.exists(r.ref_doctype, r.ref_name)
+		}
 
 	def records(self, states=DONE_STATES, reverse=False) -> list[Row]:
 		return frappe.get_all(

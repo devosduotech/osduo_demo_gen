@@ -8,9 +8,7 @@
     demo-gen status
     demo-gen history [--run DD-RUN-00001] [--limit 10]
     demo-gen verify [--run DD-RUN-00001]
-    demo-gen uninstall [--run DD-RUN-00001] [--registry-only] [--no-backup]
-    demo-gen snapshot build --country IN|US|AE|DE [--pack furniture_store] [--size medium] [--seed N]
-    demo-gen snapshot new-site NAME DUMP.sql.gz [--admin-password PW]
+    demo-gen uninstall [--run DD-RUN-00001] [--preview]
 
 Thin wrappers over osduo_demo_gen.service, like the desk page (api.py).
 """
@@ -31,7 +29,6 @@ def _connect(context):
 	site = get_site(context)
 	frappe.init(site=site)
 	frappe.connect()
-	frappe.flags.mute_emails = True
 	return site
 
 
@@ -66,7 +63,7 @@ def _run(context, fn):
 def demo_gen():
 	"""Install, check and remove realistic demo data for ERPNext: India, the US (Texas), the UAE and Germany.
 
-	install and snapshot build need --country (IN, US, AE or DE; no default, so the country
+	install needs --country (IN, US, AE or DE; no default, so the country
 	is always a deliberate choice); --pack is optional (the country's default pack).
 	India: INR prices, customers and suppliers with GSTINs, GST through india_compliance
 	(which must be installed); --unregistered --force for a business not registered for GST.
@@ -133,7 +130,7 @@ def list_packs():
 @click.option(
 	"--force",
 	is_flag=True,
-	help="Needed when: the site already has transactions; the GST API is on; or --unregistered is used",
+	help="Confirm the existing-transaction or unregistered-tax warning",
 )
 @click.option("--verbose", is_flag=True, help="At the end, list what was created per doctype")
 @pass_context
@@ -363,104 +360,42 @@ def verify(context, run_name):
 @demo_gen.command("uninstall")
 @click.option("--run", "run_name", help="Run to remove (default: the only active run)")
 @click.option("--yes", is_flag=True, help="Do not ask for confirmation")
-@click.option(
-	"--registry-only",
-	is_flag=True,
-	help="Remove transactions one by one from the registry (tier A) even for a company the run created",
-)
-@click.option(
-	"--no-backup",
-	is_flag=True,
-	help="Skip the site backup taken before removing demo data from your own company (--use-wizard-company)",
-)
+@click.option("--preview", is_flag=True, help="Show registry ownership and transaction conflicts without removing data")
 @pass_context
-def uninstall(context, run_name, yes, registry_only, no_backup):
-	"""Remove a run's demo company, its transactions and everything it created."""
+def uninstall(context, run_name, yes, preview):
+	"""Back up and remove a run's registered demo documents."""
+	import json
+
 	from osduo_demo_gen import service
+	from osduo_demo_gen.uninstall import preview as removal_preview
 
 	def go():
-		from osduo_demo_gen.registry import active_runs
-
 		_no_page_job()
-		target = run_name or ", ".join(f"{r.name} ({r.company})" for r in active_runs()) or "nothing"
+		target = service.removal_run(run_name)
+		click.echo(json.dumps(removal_preview(target), indent=2))
+		if preview:
+			return
 		if not yes:
-			click.confirm(f"Delete demo data of {target}?", abort=True)
-		run = service.uninstall(run_name, log=_log, registry_only=registry_only, no_backup=no_backup)
+			click.confirm(f"Delete registered demo data of {target.name}?", abort=True)
+		run = service.uninstall(target.name, log=_log, confirmed=True)
 		_log(f"{run.name} uninstalled{_took(run)}")
 
 	_run(context, go)
 
 
-# ---------------------------------------------------------------- snapshots
 @demo_gen.group("snapshot")
 def snapshot():
-	"""Build a demo snapshot, or create a new site from one (no site needed)."""
-
-
-ROOT_PASSWORD = click.option(
-	"--db-root-password",
-	prompt="MariaDB root password",
-	hide_input=True,
-	help="Needed to create the site, as for bench new-site",
-)
-HOST_SCOPE = click.option(
-	"--mariadb-user-host-login-scope",
-	"host_scope",
-	help="As for bench new-site; '%' when MariaDB runs in Docker",
-)
-
-
-def _snapshot_run(fn):
-	from osduo_demo_gen.snapshot import SnapshotError
-
-	try:
-		return fn()
-	except SnapshotError as e:
-		raise click.ClickException(str(e)) from e
+	"""Snapshot operations (disabled pending restoration acceptance)."""
 
 
 @snapshot.command("build")
-@click.option("--country", required=True, help=COUNTRY_HELP)
-@click.option("--pack", help=PACK_HELP)
-@click.option(
-	"--size",
-	default="medium",
-	show_default=True,
-	type=click.Choice(SIZES),
-)
-@click.option("--seed", default=1, show_default=True, type=int)
-@click.option("--end-date", help="Last day of generated data (default: today)")
-@click.option("--out", "out_dir", help="Folder for the snapshot (default: <bench>/demo-snapshots)")
-@ROOT_PASSWORD
-@HOST_SCOPE
-def snapshot_build(country, pack, size, seed, end_date, out_dir, db_root_password, host_scope):
-	"""Build a snapshot on a throwaway site: wizard, install, verify, back up, drop."""
-	from osduo_demo_gen import snapshot as snap
-	from osduo_demo_gen.packs import PackNotFound, find_pack
-
-	try:
-		pack_id = find_pack(country, pack)
-	except PackNotFound as e:
-		raise click.ClickException(str(e)) from e
-
-	def go():
-		path = snap.build(pack_id, size, seed, end_date, db_root_password, host_scope, out_dir, log=_log)
-		_log(f"Snapshot ready: {path} (and its .json manifest)")
-
-	_snapshot_run(go)
+def snapshot_build():
+	raise click.ClickException("Snapshot building is disabled in this release candidate.")
 
 
 @snapshot.command("new-site")
-@click.argument("name")
-@click.argument("dump")
-@click.option("--admin-password", help="Administrator password for the new site (default: changeme)")
-@ROOT_PASSWORD
-@HOST_SCOPE
-def snapshot_new_site(name, dump, admin_password, db_root_password, host_scope):
-	"""Create a new site NAME from a snapshot DUMP (.sql.gz with its .json manifest)."""
-	from osduo_demo_gen import snapshot as snap
-
-	_snapshot_run(lambda: snap.new_site(name, snap.find_file(dump), admin_password, db_root_password, host_scope, log=_log))
+def snapshot_new_site():
+	raise click.ClickException("Snapshot restoration is disabled in this release candidate.")
 
 
 commands = [demo_gen]

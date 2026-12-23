@@ -10,6 +10,7 @@ import frappe
 from frappe import _
 
 from osduo_demo_gen import jobs
+from osduo_demo_gen.coordinator import authorized, busy, require_authorized, require_idle
 from osduo_demo_gen.registry import DONE_STATES, Run
 
 PAGE_SIZES = ("small", "medium")  # the quick sizes; large and snapshots stay CLI-only
@@ -37,8 +38,12 @@ def get_state() -> dict:
 	from osduo_demo_gen.packs import describe
 
 	live, job = jobs.get_live(), jobs.job_status()
-	active = jobs.job_active()
-	if live.get("status") in ("queued", "running") and not active:
+	queued = jobs.job_active()
+	executing = busy()
+	active = queued or executing
+	if executing and not queued:
+		live = {"status": "running", "action": "site", "message": "A site operation is executing (CLI or background)."}
+	elif live.get("status") in ("queued", "running") and not active:
 		live["status"] = "stopped"  # the worker died, timed out or was restarted
 	runs = []
 	for r in service.status()["active"]:
@@ -72,6 +77,8 @@ def get_state() -> dict:
 	return {
 		"runs": runs,
 		"job": {"status": job, "active": active, **live},
+		"authorized": authorized(),
+		"egress_attested": frappe.conf.get("osduo_demo_gen_egress_isolated") in (1, "1"),
 		"workers": jobs.long_queue_workers(),
 		"history": history,
 		"default_company": frappe.db.get_single_value("Global Defaults", "default_company"),
@@ -193,6 +200,8 @@ def start_install(
 	    -> start_install(..., force=1)             called again once confirmed
 	"""
 	_check()
+	require_authorized()
+	require_idle()
 	if size not in PAGE_SIZES:
 		frappe.throw(_("The page installs small or medium demos; use the CLI for {0}").format(size))
 	options = dict(
@@ -217,6 +226,8 @@ def start_install(
 def resume_install(run: str) -> dict:
 	"""Re-run a stopped or failed install with the run's own inputs; it resumes (as the CLI)."""
 	_check()
+	require_authorized()
+	require_idle()
 	if not frappe.db.exists("Demo Data Run", run):
 		frappe.throw(_("No demo run {0}").format(run))
 	params = Run(run).params
@@ -240,6 +251,8 @@ def resume_install(run: str) -> dict:
 def start_uninstall(run: str, confirm_company: str) -> dict:
 	"""Queue the removal of a run. The user types the company name to confirm."""
 	_check()
+	require_authorized()
+	require_idle()
 	company = frappe.db.get_value("Demo Data Run", run, "company")
 	if not company:
 		frappe.throw(_("No demo run {0}").format(run))
@@ -247,6 +260,16 @@ def start_uninstall(run: str, confirm_company: str) -> dict:
 		frappe.throw(_("Type the company name {0} exactly to confirm").format(frappe.bold(company)))
 	jobs.enqueue("uninstall", "osduo_demo_gen.jobs.uninstall_job", live_run=run, run_name=run)
 	return {"queued": True}
+
+
+@frappe.whitelist()
+def preview_uninstall(run: str) -> dict:
+	_check()
+	require_idle()
+	from osduo_demo_gen.service import removal_run
+	from osduo_demo_gen.uninstall import preview
+
+	return preview(removal_run(run))
 
 
 @frappe.whitelist(methods=["POST"])

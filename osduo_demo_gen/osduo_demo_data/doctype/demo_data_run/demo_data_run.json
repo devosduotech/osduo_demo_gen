@@ -33,7 +33,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Planned\nRunning\nCompleted\nFailed\nUninstalling\nUninstalled",
+   "options": "Planned\nRunning\nCompleted\nPartial\nFailed\nInterrupted\nUninstalling\nRemoval Failed\nUninstalled",
    "read_only": 1
   },
   {

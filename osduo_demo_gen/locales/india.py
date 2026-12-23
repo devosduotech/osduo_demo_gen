@@ -215,7 +215,9 @@ class IndiaLocale(Locale):
 			return
 		if "company_fields_before" not in run.params:
 			run.update_params(company_fields_before=frappe.db.get_value("Company", company, ["gstin", "gst_category"], as_dict=True))
-		frappe.db.set_value("Company", company, {"gstin": gstin, "gst_category": "Registered Regular"})
+		changes = {"gstin": gstin, "gst_category": "Registered Regular"}
+		run.update_params(company_fields_after=changes)
+		frappe.db.set_value("Company", company, changes)
 
 	def _enable_sez(self, run, pack: dict):
 		"""Turn on GST Settings' "Enable SEZ / Overseas Transactions" for SEZ customers.

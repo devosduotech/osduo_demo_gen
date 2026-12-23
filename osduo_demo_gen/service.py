@@ -8,6 +8,7 @@ import json
 import frappe
 from frappe.utils import getdate, nowdate
 
+from osduo_demo_gen.coordinator import DemoDataError, mutation
 from osduo_demo_gen.dates import to_date
 from osduo_demo_gen.jobs import INLINE_JOBS, inline_jobs
 from osduo_demo_gen.packs import describe, load_pack
@@ -15,10 +16,6 @@ from osduo_demo_gen.registry import RESUMABLE_STATUSES, Row, Run, active_runs
 
 # Transactions in the user's own company are removed by tier A (registry-based) uninstall.
 WIZARD_COMPANY_SUPPORTED = True
-
-
-class DemoDataError(Exception):
-	"""A refusal or failure with a message meant for the user."""
 
 
 class NeedsForce(DemoDataError):
@@ -216,6 +213,8 @@ def find_resumable(params: dict) -> Run | None:
 		same = all(old.get(k) == params.get(k) for k in INPUT_KEYS) and (
 			not params.get("company") or params["company"] == old.get("company")
 		)
+		if same and old.get("pack_version") != params.get("pack_version"):
+			raise DemoDataError(f"{row.name} uses a different pack revision; remove the run before generating again.")
 		if same and row.status in RESUMABLE_STATUSES:
 			return Run(row.name)
 		if same and row.status == "Completed":
@@ -229,6 +228,7 @@ def find_resumable(params: dict) -> Run | None:
 	return None
 
 
+@mutation
 def install(
 	pack=None,
 	size="medium",
@@ -294,7 +294,6 @@ def install(
 
 	from osduo_demo_gen.setup.company import setup_company
 
-	frappe.flags.mute_emails = True
 	try:
 		with inline_jobs() as jobs:
 			log("Setting up the company, warehouses, fiscal years and bank accounts...")
@@ -305,14 +304,20 @@ def install(
 		queued = {k: n for k, n in jobs.items() if k not in INLINE_JOBS}
 		if queued:
 			log(f"Background jobs queued: {queued}")
+	except KeyboardInterrupt as e:
+		frappe.db.rollback()
+		Run(run.name).set_status("Interrupted", error="Execution interrupted; committed steps can be resumed.")
+		raise DemoDataError(f"{run.name} interrupted. Re-run with the same inputs to resume.") from e
 	except Exception as e:
 		frappe.db.rollback()
 		run.set_status("Failed", error=frappe.get_traceback())
 		raise DemoDataError(f"{run.name} failed: {e}. Re-run the same command to resume.") from e
 
-	run.set_status("Completed", counts=json.dumps(run.counts(), indent=1), totals=True)
 	if stats["failed"] or stats["skipped"]:
-		log(f"{stats['failed']} failed and {stats['skipped']} skipped; errors are in Demo Data Record")
+		error = f"{stats['failed']} failed and {stats['skipped']} skipped; see Demo Data Record."
+		run.set_status("Partial", error=error, counts=json.dumps(run.counts(), indent=1), totals=True)
+		raise DemoDataError(f"{run.name} is partial: {error} Retry with the same inputs.")
+	run.set_status("Completed", counts=json.dumps(run.counts(), indent=1), totals=True)
 	return run
 
 
@@ -432,11 +437,21 @@ def legacy_events(r) -> list[dict]:
 
 
 # ---------------------------------------------------------------- uninstall
+@mutation
 def uninstall(
-	run_name: str | None = None, log=print, registry_only: bool = False, no_backup: bool = False
+	run_name: str | None = None, log=print, confirmed: bool = False
 ) -> Run:
 	from osduo_demo_gen.uninstall import uninstall_run
 
+	if not confirmed:
+		raise DemoDataError("Removal requires explicit confirmation.")
+	run = removal_run(run_name)
+	if uninstall_run(run, log=log):
+		raise DemoDataError(f"{run.name} retained records; review the removal log before retrying.")
+	return run
+
+
+def removal_run(run_name=None):
 	if not run_name:
 		runs = active_runs()
 		if not runs:
@@ -447,7 +462,6 @@ def uninstall(
 	run = Run(run_name)
 	if run.doc.status == "Uninstalled":
 		raise DemoDataError(f"{run.name} is already uninstalled")
-	uninstall_run(run, log=log, registry_only=registry_only, no_backup=no_backup)
 	return run
 
 

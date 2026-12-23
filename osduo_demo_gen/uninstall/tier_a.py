@@ -30,11 +30,9 @@ VOUCHER_ROWS = (
 	("Repost Item Valuation", "voucher_type", "voucher_no"),
 )
 # references that never block removal: ledger rows go with their voucher, logs follow the document
-IGNORED_REFERENCES = {dt for dt, _, _ in VOUCHER_ROWS} | {
+IGNORED_REFERENCES = {
 	"Version",
 	"Comment",
-	"Communication",
-	"ToDo",
 	"Deleted Document",
 	"Transaction Deletion Record Details",
 }
@@ -54,12 +52,18 @@ class StockTouch:
 
 def outside_references(doc, run_docs: set) -> list[str]:
 	refs = get_linked_docs(doc) + get_dynamic_linked_docs(doc)
-	return [
-		f"{r['reference_doctype']} {r['reference_docname']}"
-		for r in refs
-		if r["reference_doctype"] not in IGNORED_REFERENCES
-		and (r["reference_doctype"], r["reference_docname"]) not in run_docs
-	]
+	ledger_fields = {dt: (type_field, no_field) for dt, type_field, no_field in VOUCHER_ROWS}
+	external = set()
+	for row in refs:
+		doctype, name = row["reference_doctype"], row["reference_docname"]
+		if doctype in IGNORED_REFERENCES or (doctype, name) in run_docs:
+			continue
+		if doctype in ledger_fields:
+			voucher = frappe.db.get_value(doctype, name, ledger_fields[doctype])
+			if voucher and (tuple(voucher) in run_docs or tuple(voucher) == (doc.doctype, doc.name)):
+				continue
+		external.add(f"{doctype} {name}")
+	return sorted(external)
 
 
 def remove_transaction(doctype: str, name: str, run_docs: set, stock: StockTouch):
@@ -93,7 +97,6 @@ def hard_delete(doc):
 	frappe.db.delete(doc.doctype, {"name": doc.name})
 	frappe.db.delete("Version", {"ref_doctype": doc.doctype, "docname": doc.name})
 	frappe.db.delete("Comment", {"reference_doctype": doc.doctype, "reference_name": doc.name})
-	frappe.db.delete("ToDo", {"reference_type": doc.doctype, "reference_name": doc.name})
 
 
 def settle_stock(company: str, stock: StockTouch, log=print):
@@ -142,7 +145,7 @@ def is_transaction(doctype: str) -> bool:
 def run_documents(run) -> set:
 	rows = frappe.get_all(
 		"Demo Data Record",
-		filters={"run": run.name, "state": ["in", ("Created", "Submitted", "Cancelled")]},
+		filters={"run": run.name, "state": ["in", ("Created", "Submitted", "Cancelled", "Skipped")]},
 		fields=["ref_doctype", "ref_name"],
 	)
 	return {(r.ref_doctype, r.ref_name) for r in rows}
@@ -166,6 +169,10 @@ def remove_transactions(run, log=print) -> list[tuple]:
 	"""Tier A for every transaction of the run, newest first. Returns kept (record, doctype, name, reason)."""
 	run_docs = run_documents(run)
 	stock = StockTouch()
+	from osduo_demo_gen.dates import to_datetime
+
+	for item, warehouse, posting in run.params.get("removal_stock", ()):
+		stock.add(item, warehouse, to_datetime(posting))
 	kept = []
 	removed = 0
 	from osduo_demo_gen.progress import Progress
@@ -184,6 +191,10 @@ def remove_transactions(run, log=print) -> list[tuple]:
 			continue
 		try:
 			remove_transaction(doctype, name, run_docs, stock)
+			if stock.earliest:
+				run.update_params(removal_stock=[
+					(item, warehouse, str(posting)) for (item, warehouse), posting in sorted(stock.earliest.items())
+				])
 			run.set_record_state(rec.name, "Deleted")
 			frappe.db.commit()
 			removed += 1
@@ -192,8 +203,11 @@ def remove_transactions(run, log=print) -> list[tuple]:
 			run.set_record_state(rec.name, "Skipped", str(e))
 			frappe.db.commit()
 			kept.append((rec.name, doctype, name, str(e)))
+			# Its predecessors may still be referenced by the document just retained.
+			run_docs.discard((doctype, name))
 	log(f"Removed {removed} transactions one by one (tier A)")
 	settle_stock(run.doc.company, stock, log)
+	run.update_params(removal_stock=[])
 	refresh_company_sales(run.doc.company)
 	frappe.db.commit()
 	return kept
