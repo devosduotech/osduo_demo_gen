@@ -345,10 +345,16 @@ def check_registry(ctx) -> list[Check]:
 # ---------------------------------------------------------------- screens
 def check_coverage(ctx) -> Check:
 	empty = []
-	has_counter = any(step.builder == "counter_sales_invoice" for step in (ctx.plan or ()))
+	sales_states = {(step.builder, bool(step.params.get("draft"))) for step in (ctx.plan or ()) if step.doctype == "Sales Invoice"}
+	planned_optional = {
+		("is_return", 1): ("sales_return", False),
+		("docstatus", 0): ("counter_sales_invoice", True),
+		("docstatus", 2): ("cancel", False),
+	}
 	for doctype, conditions in COVERAGE.items():
 		for field, value in conditions:
-			if doctype == "Sales Invoice" and (field, value) in (("is_return", 1), ("docstatus", 0)) and not has_counter:
+			optional = planned_optional.get((field, value)) if doctype == "Sales Invoice" else None
+			if optional and ctx.plan is not None and optional not in sales_states:
 				continue
 			if not frappe.db.exists(doctype, {"company": ctx.company, field: value}):
 				empty.append(f"{doctype} {field}={value}")

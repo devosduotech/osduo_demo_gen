@@ -114,7 +114,7 @@ def site_in_use(params: dict, force: bool, log=print):
 		effect = (
 			"The demo goes into a new, separate company (a peer, not a child company) and\n"
 			"does not change these. It becomes the default company while installed;\n"
-			"uninstall deletes it and restores the current default."
+			"removal restores the current default and retains the new company shell."
 		)
 		ask = "This is safe, but because the site is in use, installing needs --force."
 		confirm = "This is safe. Confirm install?"

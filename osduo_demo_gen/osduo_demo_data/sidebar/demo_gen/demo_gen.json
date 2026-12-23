@@ -15,7 +15,7 @@
    "indent": 0,
    "is_default_module": 0,
    "keep_closed": 0,
-   "label": "Demo Data Generator",
+   "label": "OSDuo DemoGen",
    "link_to": "demo-gen",
    "link_type": "Page",
    "open_in_new_tab": 0,
@@ -61,5 +61,5 @@
  "name": "Demo Gen",
  "owner": "Administrator",
  "standard": 1,
- "title": "Demo Gen"
+ "title": "OSDuo DemoGen"
 }

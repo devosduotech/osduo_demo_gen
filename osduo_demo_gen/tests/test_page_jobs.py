@@ -51,6 +51,8 @@ class TestPageJobs(UnitTestCase):
 		run = Run(live["run"])
 		self.assertEqual(run.doc.status, "Completed")
 		self.assertGreater(run.totals().get("Submitted", 0), 50)
+		reused = run.records(states=("Reused",))
+		self.assertTrue(reused)
 
 		from osduo_demo_gen import api
 
@@ -63,6 +65,8 @@ class TestPageJobs(UnitTestCase):
 		self.assertEqual(live.get("status"), "done", live.get("error"))
 		self.assertEqual(live.get("action"), "uninstall")
 		self.assertEqual(frappe.db.get_value("Demo Data Run", run.name, "status"), "Uninstalled")
+		for record in reused:
+			self.assertTrue(frappe.db.exists(record.ref_doctype, record.ref_name), record.ref_name)
 		checks = api.verify(run.name)["checks"]
 		self.assertTrue(all(check["ok"] for check in checks), checks)
 

@@ -221,7 +221,7 @@ class ApiWriter:
 			)
 			self.run.record(pd.key, doc.doctype, doc.name, state)
 			self.run.record_side_effects(captured, doc)
-			if state == "Created" and doc.doctype in ("Customer", "Supplier"):
+			if state == "Created" and doc.doctype in ("Customer", "Supplier", "Lead"):
 				# ERPNext/India Compliance and the party builder create these in
 				# the same transaction; record ownership before its commit too.
 				for row in frappe.get_all(

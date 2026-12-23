@@ -30,7 +30,7 @@ def preview(run):
 		if replaced(r):
 			conflicts.append(f"{r.ref_doctype} {r.ref_name}: a newer record now uses this registered name")
 			continue
-		if r.ref_doctype in ("Customer", "Supplier") and frappe.db.exists(r.ref_doctype, r.ref_name):
+		if r.ref_doctype in ("Customer", "Supplier", "Lead") and frappe.db.exists(r.ref_doctype, r.ref_name):
 			try:
 				check_party_children(r.ref_doctype, r.ref_name, owned_names)
 			except frappe.LinkExistsError as e:
@@ -150,7 +150,7 @@ def delete_registered(run, log):
 			try:
 				if doctype == "Fiscal Year" and fiscal_year_in_use(name):
 					raise frappe.LinkExistsError("Active accounting entries use this fiscal year.")
-				if doctype in ("Customer", "Supplier"):
+				if doctype in ("Customer", "Supplier", "Lead"):
 					check_party_children(doctype, name, owned)
 				references = outside_references(frappe.get_doc(doctype, name), owned)
 				if references:
