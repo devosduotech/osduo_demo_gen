@@ -302,7 +302,9 @@ def _dry_run(options: dict) -> dict | None:
 			options["unregistered"],
 		)
 		ask(lambda: service.site_in_use(params, False, log=lambda *_: None))
-		service.find_resumable(params)
+		run = service.find_resumable(params)
+		if not run:
+			service.validate_new_company(params)
 		if options["unregistered"]:
 			reasons.append(f"Not registered: {locale.unregistered_warning}.")
 			questions.append(_("Install it unregistered anyway?"))

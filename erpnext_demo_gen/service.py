@@ -188,16 +188,25 @@ def resolve_params(
 			)
 		params["company"] = wizard
 		locale.check_wizard_company(wizard, params, home_state, unregistered)
-	elif company and frappe.db.exists("Company", company):
-		raise DemoDataError(
-			f"Company {company!r} already exists; pick another --demo-company-name or use --use-wizard-company"
-		)
 	if params["home_state"] not in locale.home_regions():
 		raise DemoDataError(f"No curated cities for {params['home_state']} yet; choose one of: {choices}")
 	return pack, params
 
 
 INPUT_KEYS = ("pack", "size", "seed", "end_date", "home_state", "use_wizard_company", "registration", "fictitious_gstin")
+
+
+def validate_new_company(params: dict):
+	"""Reject an existing company when creating a separate demo run."""
+	company = params.get("company")
+	if (
+		company
+		and not params["use_wizard_company"]
+		and frappe.db.exists("Company", company)
+	):
+		raise DemoDataError(
+			f"Company {company!r} already exists; pick another --demo-company-name or use --use-wizard-company"
+		)
 
 
 def find_resumable(params: dict) -> Run | None:
@@ -278,6 +287,7 @@ def install(
 	if run:
 		log(f"Resuming {run.name}")
 	else:
+		validate_new_company(params)
 		run = Run.create(params)
 		log(f"Started {run.name}")
 	run.set_status("Running", error="")
