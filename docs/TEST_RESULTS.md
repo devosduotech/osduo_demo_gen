@@ -1,6 +1,6 @@
 # Test results
 
-Release checks for v16.1.0 are recorded separately against the tested Git commit. The deployment-policy correction is tested with the legacy egress flag absent or zero inside the same defence-in-depth test Bench. The RC1 and RC2 records below are historical and do not represent reruns on v16.1.0.
+Release checks for v16.1.0 are recorded separately against the tested Git commit. The final deployment-policy correction was validated at `5674881580e4b99b03892c6cc4bcafb0abf67255`: standalone **67 run, 57 passed, 10 skipped**; Bench **28/28** and **64/64** with site email muting disabled and the legacy egress flag absent; focused worker authorization and Webhook guard checks; an inline System Notification probe confirming no Email Queue row and no HTTP or SMTP calls; three-month Spice Manufacturing **30/30** verification and **2/2** cleanup checks with 438 steps; six-month custom Furniture Store **22/22** verification and **2/2** cleanup checks with 339 steps. Both smoke runs left the Email Queue count unchanged at zero and used the legacy egress flag absent or `0`. The RC1 and RC2 records below are historical and do not represent reruns on v16.1.0.
 
 ## RC2 development acceptance
 
