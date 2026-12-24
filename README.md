@@ -4,7 +4,7 @@
 
 OSDuo DemoGen is a multi-industry demo data generator for ERPNext v16, providing realistic fictional business datasets for customer demonstrations, training, development and testing. **v16.1.0** is the initial public release version from **OSDuo Tech LLP**. The Frappe application name is `osduo_demo_gen`.
 
-Use a **fresh, dedicated, outbound-isolated demo or test site**. Production ERPNext databases, migration from `erpnext_demo_gen`, and co-installation with that app are unsupported.
+Use a **separate ERPNext demo, trial, or test site**. Internet-connected VPSs, local development and shared multi-site Benches are supported. Production ERPNext databases, migration from `erpnext_demo_gen`, and co-installation with that app are unsupported.
 
 ## Catalogue and workflows
 
@@ -29,14 +29,13 @@ bench --site demo.localhost install-app osduo_demo_gen
 bench build --app osduo_demo_gen
 ```
 
-Authorization is off by default. First apply and test the outbound network policy in [Security](docs/SECURITY.md), disable **Enable API** in GST Settings on India sites, and remove usable external integration credentials and enabled outbound integrations. Then authorize the site:
+Authorization is off by default. Review the site's integrations using [Security](docs/SECURITY.md) and disable **Enable API** in GST Settings on India sites. Then authorize the site:
 
 ```sh
-bench --site demo.localhost set-config -p osduo_demo_gen_egress_isolated 1
 bench --site demo.localhost set-config -p osduo_demo_gen_enabled 1
 ```
 
-`osduo_demo_gen_egress_isolated` is an operator attestation, not a firewall control. See [Deployment](docs/DEPLOYMENT.md) for scenario-specific ERPNext settings.
+Outbound isolation is optional defence in depth. DemoGen checks integration risks before mutation and suppresses its outgoing email. See [Deployment](docs/DEPLOYMENT.md) for scenario-specific ERPNext settings.
 
 ## Generate, verify and remove
 

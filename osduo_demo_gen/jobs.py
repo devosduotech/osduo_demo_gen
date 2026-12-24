@@ -12,35 +12,57 @@ Page jobs (enqueue, install_job, uninstall_job): see the section further down.
 import sys
 from collections import Counter
 from contextlib import contextmanager
+from contextvars import ContextVar
+from threading import Lock
 
 import frappe
 
 INLINE_JOBS = {"frappe.model.delete_doc.delete_dynamic_links"}
+_inline_scopes = ContextVar("demogen_inline_jobs", default=())
+_enqueue_lock = Lock()
+_enqueue_users = 0
+_original_enqueue = None
 
 
 def _job_name(method) -> str:
 	return method if isinstance(method, str) else f"{method.__module__}.{method.__qualname__}"
 
 
-@contextmanager
-def inline_jobs(names=INLINE_JOBS):
-	"""Run the named background jobs immediately; count every enqueue for reporting."""
-	original = frappe.enqueue
-	counts: Counter = Counter()
-
+def _inline_dispatch(original):
 	def enqueue(method, *args, **kwargs):
-		name = _job_name(method)
-		counts[name] += 1
-		if name in names:
-			kwargs["now"] = True
-			kwargs.pop("enqueue_after_commit", None)
+		scopes = _inline_scopes.get()
+		if scopes:
+			name = _job_name(method)
+			for names, counts in scopes:
+				counts[name] += 1
+				if name in names:
+					kwargs["now"] = True
+					kwargs.pop("enqueue_after_commit", None)
 		return original(method, *args, **kwargs)
 
-	frappe.enqueue = enqueue
+	return enqueue
+
+
+@contextmanager
+def inline_jobs(names=INLINE_JOBS):
+	"""Run named jobs inline in this context, preserving other requests' enqueues."""
+	global _enqueue_users, _original_enqueue
+	counts: Counter = Counter()
+	token = _inline_scopes.set((*_inline_scopes.get(), (names, counts)))
+	with _enqueue_lock:
+		if not _enqueue_users:
+			_original_enqueue = frappe.enqueue
+			frappe.enqueue = _inline_dispatch(_original_enqueue)
+		_enqueue_users += 1
 	try:
 		yield counts
 	finally:
-		frappe.enqueue = original
+		_inline_scopes.reset(token)
+		with _enqueue_lock:
+			_enqueue_users -= 1
+			if not _enqueue_users:
+				frappe.enqueue = _original_enqueue
+				_original_enqueue = None
 
 
 # ---------------------------------------------------------------- desk page jobs
@@ -91,7 +113,7 @@ def set_live(state: dict, publish: bool = True):
 
 def enqueue(action: str, method: str, live_run: str | None = None, **kwargs):
 	"""Queue a page job unless one is queued or running; record it as the live state."""
-	from osduo_demo_gen.coordinator import DemoDataError, require_authorized, require_idle
+	from osduo_demo_gen.coordinator import DemoDataError, check_integrations, require_authorized, require_idle
 
 	require_authorized()
 	lock = frappe.cache.lock(frappe.cache.make_key("demo_gen:enqueue"), timeout=30)
@@ -99,6 +121,7 @@ def enqueue(action: str, method: str, live_run: str | None = None, **kwargs):
 		raise DemoDataError("Another request is submitting a DemoGen job.")
 	try:
 		require_idle()
+		check_integrations()
 		if job_active():
 			raise DemoDataError("A DemoGen job is already queued or running on this site; wait for it to finish")
 		state = {

@@ -1,5 +1,6 @@
 import json
 import signal
+from contextvars import Context
 from importlib.util import find_spec
 from unittest import SkipTest
 from unittest.mock import Mock, patch
@@ -10,7 +11,7 @@ if not find_spec("frappe"):
 import frappe
 from frappe.tests import UnitTestCase
 
-from osduo_demo_gen import api, coordinator, service
+from osduo_demo_gen import api, coordinator, jobs, optional_adapters, service
 
 
 class TestExecution(UnitTestCase):
@@ -72,23 +73,116 @@ class TestExecution(UnitTestCase):
 			self.assertEqual(generation.set_status.call_args.args, ("Interrupted",))
 			self.assertEqual(removal.set_status.call_args.args, ("Removal Failed",))
 
-	def test_authorization_and_integrations_are_hard_refusals(self):
+	def test_authorization_is_a_hard_refusal_at_each_mutation_entry_point(self):
 		with patch.dict(frappe.conf, {"osduo_demo_gen_enabled": 0}, clear=False):
 			with self.assertRaisesRegex(coordinator.DemoDataError, "not authorized"):
 				service.install(country="IN", force=True)
 			with self.assertRaises(coordinator.DemoDataError):
 				service.uninstall(confirmed=True)
+			for action, args in ((api.start_install, ("IN",)), (api.resume_install, ("test",)),
+				(api.start_uninstall, ("test", "test"))):
+				with self.subTest(action=action.__name__), self.assertRaisesRegex(coordinator.DemoDataError, "not authorized"):
+					action(*args)
+			with patch.object(jobs, "get_live", return_value={}), patch.object(jobs, "set_live") as publish:
+				jobs.install_job(country="IN")
+				self.assertIn("not authorized", publish.call_args.args[0]["error"])
+
+	def test_legacy_egress_flags_do_not_affect_authorization(self):
+		for legacy in ({}, {"osduo_demo_gen_egress_isolated": 0}, {"osduo_demo_gen_egress_isolated": 1}):
+			with self.subTest(legacy=legacy), patch.dict(frappe.conf, clear=False):
+				frappe.conf.pop("osduo_demo_gen_egress_isolated", None)
+				frappe.conf.update(osduo_demo_gen_enabled=1, **legacy)
+				with patch.object(coordinator, "check_integrations"), patch.object(coordinator, "recover_abandoned"):
+					mutate = coordinator.mutation(lambda: "authorized")
+					self.assertEqual(mutate(), "authorized")
+
+	def test_integration_risks_block_mutation_and_workers(self):
+		with patch.dict(frappe.conf, {"osduo_demo_gen_enabled": 1}), patch.object(
+			coordinator, "_active_record", side_effect=lambda doctype, filters: "test" if doctype == "Webhook" else None,
+		):
+			with self.assertRaisesRegex(coordinator.DemoDataError, "Webhook test"):
+				service.install(country="IN", force=True)
+			with self.assertRaisesRegex(coordinator.DemoDataError, "Webhook test"):
+				jobs.enqueue("install", "osduo_demo_gen.jobs.install_job", country="IN")
+			with patch.object(jobs, "get_live", return_value={}), patch.object(jobs, "set_live") as publish:
+				jobs.uninstall_job("test")
+				self.assertIn("Webhook test", publish.call_args.args[0]["error"])
+
+	def test_companions_are_screened_by_hooks_and_not_installation_status(self):
 		with (
 			patch.object(frappe, "get_installed_apps", return_value=["erpnext", "unknown_app"]),
-			self.assertRaisesRegex(coordinator.DemoDataError, "unknown_app"),
+			patch.object(coordinator, "_active_record", return_value=None),
+			patch.object(frappe, "get_all", return_value=[]),
+			patch.object(frappe, "get_hooks", return_value={}) as hooks,
 		):
 			coordinator.check_integrations()
+			hooks.return_value = {"doc_events": {"*": {"on_update": ["unknown_app.email"]}}}
+			with self.assertRaisesRegex(coordinator.DemoDataError, "unknown_app.*doc_events"):
+				coordinator.check_integrations()
+
+	def test_known_outbound_configurations_are_refused(self):
+		for doctype in ("Payment Gateway Account", "Workflow", "Flow Trigger", "Server Script"):
+			with (
+				self.subTest(doctype=doctype),
+				patch.dict(frappe.conf, {"server_script_enabled": 1}),
+				patch.object(coordinator, "_active_record",
+					side_effect=lambda dt, filters: "test" if dt == doctype else None),
+				self.assertRaisesRegex(coordinator.DemoDataError, f"{doctype} test"),
+			):
+				coordinator.check_integrations()
+		with (
+			patch.object(coordinator, "_active_record", return_value=None),
+			patch.object(frappe, "get_installed_apps", return_value=["india_compliance"]),
+			patch.object(frappe.db, "get_single_value", return_value=1),
+			self.assertRaisesRegex(coordinator.DemoDataError, "Enable API in GST Settings"),
+		):
+			coordinator.check_integrations()
+
+	def test_system_notifications_are_permitted_but_external_channels_are_blocked(self):
 		with (
 			patch.object(frappe, "get_installed_apps", return_value=["frappe", "erpnext"]),
-			patch.object(frappe.db, "exists", return_value=True),
-			self.assertRaisesRegex(coordinator.DemoDataError, "Webhook"),
+			patch.object(coordinator, "_active_record", return_value=None),
+			patch.object(frappe, "get_all") as notifications,
 		):
-			coordinator.check_integrations()
+			for channel in ("System Notification", "Email", "SMS", "WhatsApp", "Slack"):
+				with self.subTest(channel=channel):
+					notifications.return_value = [frappe._dict(name="Test", channel=channel, event="New", is_standard=0)]
+					if channel == "System Notification":
+						coordinator.check_integrations()
+					else:
+						with self.assertRaisesRegex(coordinator.DemoDataError, f"Notification Test.*{channel}"):
+							coordinator.check_integrations()
+
+	def test_internal_notification_jobs_run_inline_under_email_flags(self):
+		name = "frappe.desk.doctype.notification_log.notification_log.make_notification_logs"
+		enqueue = Mock()
+		with patch.object(frappe, "enqueue", enqueue), coordinator.isolated_flags(), jobs.inline_jobs({name}):
+			self.assertTrue(frappe.are_emails_muted())
+			frappe.enqueue(name, enqueue_after_commit=True)
+			enqueue.assert_called_once_with(name, now=True)
+			Context().run(frappe.enqueue, name, enqueue_after_commit=True)
+			enqueue.assert_called_with(name, enqueue_after_commit=True)
+
+	def test_demo_email_does_not_create_an_outgoing_queue_record(self):
+		subject = "DemoGen email suppression test"
+		with coordinator.isolated_flags(), patch.dict(frappe.conf, {"mute_emails": 0}):
+			frappe.sendmail(recipients=["test@example.invalid"], subject=subject, message="Test")
+		self.assertFalse(frappe.db.exists("Email Queue", {"subject": subject}))
+
+	def test_optional_adapter_limitations_are_independent_of_installed_schemas(self):
+		with (
+			patch.object(frappe, "get_installed_apps", return_value=["hrms", "crm"]),
+			patch.object(frappe.db, "exists", side_effect=lambda dt, name: name != "CRM Deal"),
+			patch.object(frappe, "get_meta", return_value=Mock(has_field=lambda field: field != "employee_name")),
+		):
+			report = optional_adapters.report()
+		self.assertTrue(report["hrms"]["installed"])
+		self.assertEqual(report["hrms"]["missing_fields"], ["Employee.employee_name"])
+		self.assertEqual(report["hrms"]["reason"], "HRMS demo data generation is not implemented in this release.")
+		self.assertTrue(report["frappe_crm"]["installed"])
+		self.assertEqual(report["frappe_crm"]["missing_doctypes"], ["CRM Deal"])
+		self.assertEqual(report["frappe_crm"]["reason"], "Frappe CRM demo data generation is not implemented in this release. "
+			"Standard ERPNext CRM generation is supported.")
 
 	def test_flags_and_signal_handlers_are_restored(self):
 		with patch.dict(frappe.flags, {"mute_emails": False}, clear=True):

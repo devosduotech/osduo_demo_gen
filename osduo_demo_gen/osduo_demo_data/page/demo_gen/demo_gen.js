@@ -76,6 +76,7 @@ class DemoGenPage {
 			<div class="dg-version dg-muted"></div>
 			<div class="dg-intro dg-muted" style="margin-bottom: var(--margin-lg)"></div>
 			<div class="dg-safety dg-note"></div>
+			<div class="dg-integration dg-muted"></div>
 			<div class="dg-job"></div>
 			<div class="dg-status"></div>
 			<div class="dg-install"></div>
@@ -108,14 +109,17 @@ class DemoGenPage {
 		}
 		const was_active = this.state && this.state.job.active;
 		const safety_changed = this.state && (this.state.authorized !== state.authorized ||
-			this.state.egress_attested !== state.egress_attested);
+			this.state.integration_error !== state.integration_error);
 		this.state = state;
 		this.$body.find(".dg-version").text(
 			state.version ? __("Realistic Business Data. Ready for Demonstration. · OSDuo Tech LLP · v{0}", [state.version]) : ""
 		);
-		this.$body.find(".dg-safety").text(state.authorized && state.egress_attested
-			? __("Demo site authorized. Outbound isolation has been attested by the site operator.")
-			: __("Demo operations are disabled. The site operator must configure outbound isolation and authorize this site."));
+		this.$body.find(".dg-safety").text(state.authorized
+			? __("This site is authorized for demo operations. Use a demonstration or test site; fictional records affect accounting and stock and should not be generated in a live production database.")
+			: __("Demo operations are disabled. The site operator must authorize demo data generation for this site."));
+		this.$body.find(".dg-integration").text(state.integration_error || (state.authorized && !state.job.active
+			? __("Integration safety checks passed. DemoGen checks again before execution; third-party integrations may still require review.")
+			: __("DemoGen checks integration settings before modifying data.")));
 		this.render_job();
 		this.render_status();
 		this.render_history();
@@ -260,7 +264,7 @@ class DemoGenPage {
 			const button = (label, cls, fn) =>
 				$(`<button class="btn btn-sm ${cls}"></button>`).text(label).prop("disabled", busy).on("click", fn).appendTo($a);
 			if (run.status === "Completed") button(__("Verify"), "btn-default", () => this.verify(run, $card));
-			if (this.state.authorized && this.state.egress_attested) {
+			if (this.state.authorized) {
 				if (["Failed", "Partial", "Interrupted", "Planned"].includes(run.status) || (run.stopped && run.status === "Running")) {
 					button(__("Resume generation"), "btn-primary", () => this.resume(run));
 				}
@@ -490,7 +494,7 @@ class DemoGenPage {
 			$w.append($(`<div class="dg-note" style="color: var(--red-600)"></div>`).text(c.site_problem));
 		}
 		this.$install_card.find(".dg-install-button").prop("disabled", !!(c.missing_apps.length ||
-			c.site_problem || !this.state.authorized || !this.state.egress_attested));
+			c.site_problem || !this.state.authorized || this.state.integration_error));
 		this.on_industry();
 	}
 

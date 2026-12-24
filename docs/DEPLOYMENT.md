@@ -1,7 +1,7 @@
-# Deploy OSDuo DemoGen v16.1.0 on a test server
+# Deploy OSDuo DemoGen v16.1.0 on a demo, trial, or test server
 
-1. Provision a dedicated Bench with Frappe and ERPNext v16, Python 3.14, MariaDB, and Redis. Install from tag `v16.1.0` on a fresh site using [Installation](INSTALLATION.md). Use India Compliance v16 for India; use a separate site without India Compliance for US, UAE and Germany.
-2. Complete the ERPNext setup wizard. Apply and test default-deny outbound policy for the web process, workers, scheduler and CLI. Leave live credentials and outbound integrations unconfigured; turn off **Enable API** in GST Settings on India sites.
+1. Use Frappe and ERPNext v16, Python 3.14, MariaDB, and Redis on an Internet-connected VPS, local development environment, or shared Bench. Install from tag `v16.1.0` once published, on a fresh site using [Installation](INSTALLATION.md). Use India Compliance v16 for India; use a separate site without India Compliance for US, UAE and Germany.
+2. Complete the ERPNext setup wizard. Review the site's integration settings against [Security](SECURITY.md); leave live credentials and outbound integrations unconfigured on the demo site. Turn off **Enable API** in GST Settings on India sites. Network restrictions are optional.
 3. Apply the settings needed by the selected pack:
 
    | Scenario | ERPNext setting |
@@ -12,14 +12,12 @@
    | Native retail POS | Set **Invoice Type** to **POS Invoice** in POS Settings. |
    | Native subcontracting | Disable **Auto Create Subcontracting Order** in Buying Settings so DemoGen can own and register the order it creates. |
 
-4. Build the Desk assets and restart web processes and long-queue workers after deployment. Authorize the site only after verifying egress isolation:
+4. Build the Desk assets and restart web processes and long-queue workers after deployment. Explicitly authorize the demo site:
 
    ```sh
-   bench --site demo.localhost set-config -p osduo_demo_gen_egress_isolated 1
    bench --site demo.localhost set-config -p osduo_demo_gen_enabled 1
    ```
 
-   The first flag records the operator's attestation. It does not enforce isolation.
 5. Preview, generate and verify a **three-month** dataset before trying longer periods:
 
    ```sh

@@ -2,7 +2,7 @@
 
 ## Purpose and actors
 
-OSDuo Tech LLP needs repeatable fictional datasets for ERPNext demos, implementation evaluation, training and testing. System Managers configure, preview, run, verify and remove data. Site operators authorize a dedicated site and enforce network isolation; an administrator on a production site is not an eligible operator for this workflow.
+OSDuo Tech LLP needs repeatable fictional datasets for ERPNext demos, implementation evaluation, training and testing. System Managers configure, preview, run, verify and remove data. Site operators authorize the demo or test site and review integrations. Internet-connected sites are supported; production databases are not intended for this workflow.
 
 ## Functional requirements
 
@@ -10,7 +10,7 @@ OSDuo Tech LLP needs repeatable fictional datasets for ERPNext demos, implementa
 2. Validate configuration before writing: country/currency localization, industry, pack revision, company, end date, seed, volumes, modules and scenarios. Estimate plan counts and resolve scenario dependencies.
 3. Produce end-to-end CRM, buying, selling, financial and inventory workflows. Industry packs add manufacturing/quality, hospitality, retail, projects/EPC, equipment/service and IT/calibration examples using supported ERPNext document types. Optional apps must be capability checked; specialized workflows without a supported adapter are not standard coverage.
 4. Maintain an ownership registry across commits, provide accurate progress and failure states, and resume interrupted or partial work without duplicating committed keys.
-5. Protect real and shared business data: exclusive mutation lock, default-off authorization, outbound isolation, backup, deletion preview, explicit confirmation, safe retries and retained-record reporting.
+5. Protect real and shared business data: exclusive mutation lock, default-off authorization, integration-risk checks and scoped email suppression, backup, deletion preview, explicit confirmation, safe retries and retained-record reporting. Network isolation is optional.
 6. Verify ledgers, tax, stock, registry, dependencies and available industry workflows. Required failures must produce a failed verification result. Snapshot capture and restore require a separate safety and acceptance design.
 7. Provide Desk and CLI interfaces, automated tests and a release-readiness decision backed by recorded results.
 

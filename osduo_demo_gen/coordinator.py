@@ -34,27 +34,57 @@ def authorized():
 def require_authorized():
 	if not authorized():
 		raise DemoDataError("This site has not authorized OSDuo DemoGen mutations.")
-	if frappe.conf.get("osduo_demo_gen_egress_isolated") not in (1, "1"):
-		raise DemoDataError("Configure outbound isolation for this dedicated demo site before enabling generation.")
 
 
 def check_integrations():
-	allowed = {"frappe", "erpnext", "osduo_demo_gen", "india_compliance", "hrms", "crm", "payments"}
 	installed = set(frappe.get_installed_apps())
-	if installed - allowed:
-		raise DemoDataError("Unreviewed installed apps: " + ", ".join(sorted(installed - allowed)))
-	for doctype, filters in (
-		("Webhook", {"enabled": 1}),
-		("Payment Gateway Account", {}),
+	for doctype, filters, action in (
+		("Webhook", {"enabled": 1}, "Disable enabled Webhooks or use a separate demo site."),
+		("Payment Gateway Account", {}, "Use a demo site without Payment Gateway Accounts."),
+		("Workflow", {"is_active": 1, "send_email_alert": 1}, "Turn off email alerts for active Workflows."),
+		("Flow Trigger", {"enabled": 1, "event": "DocType Event"}, "Disable enabled DocType Event Flow Triggers."),
 	):
-		if frappe.db.exists("DocType", doctype) and frappe.db.exists(doctype, filters):
-			raise DemoDataError(f"Integration isolation requires no active {doctype} configuration.")
-	standard_email = {"Material Request Receipt Notification", "Notification for new fiscal year"}
-	for notification in frappe.get_all("Notification", filters={"enabled": 1}, fields=["name", "channel", "is_standard"]):
-		if not (notification.name in standard_email and notification.channel == "Email" and notification.is_standard):
-			raise DemoDataError("Integration isolation requires custom notifications to be disabled.")
+		if record := _active_record(doctype, filters):
+			raise DemoDataError(f"Demo operations are blocked by {doctype} {record}. {action}")
+	if frappe.conf.get("server_script_enabled") and (
+		script := _active_record("Server Script", {"disabled": 0, "script_type": ["in", ("DocType Event", "Permission Query")]})
+	):
+		raise DemoDataError(f"Disable active Server Script {script} or use a demo site without document scripts.")
 	if "india_compliance" in installed and frappe.db.get_single_value("GST Settings", "enable_api"):
-		raise DemoDataError("The India Compliance GST API must be disabled on the demo site.")
+		raise DemoDataError("Disable Enable API in GST Settings before running DemoGen.")
+
+	# Inspect execution capabilities, not the mere presence of a companion app.
+	# Unknown document hooks can also run on implicit documents during cleanup.
+	reviewed = {"frappe", "erpnext", "osduo_demo_gen", "india_compliance"}
+	for app in sorted(installed - reviewed):
+		hooks = frappe.get_hooks(app_name=app)
+		for hook in ("doc_events", "override_doctype_class", "extend_doctype_class", "before_job", "after_job"):
+			if hooks.get(hook):
+				raise DemoDataError(
+					f"App {app} registers {hook} hooks that DemoGen cannot isolate. "
+					"Use a demo site without this app or have the integration reviewed for supported use."
+				)
+
+	standard_email = {"Material Request Receipt Notification", "Notification for new fiscal year"}
+	document_events = {"New", "Save", "Submit", "Cancel", "Value Change", "Method", "Custom"}
+	for notification in frappe.get_all("Notification", filters={"enabled": 1}, fields=["name", "channel", "is_standard", "event"]):
+		if notification.channel == "System Notification":
+			if notification.event in document_events or not _active_record("Email Account", {"enable_outgoing": 1}):
+				continue
+		elif (
+			notification.name in standard_email and notification.channel == "Email"
+			and notification.is_standard and notification.event in document_events
+		):
+			continue
+		raise DemoDataError(
+			f"Disable Notification {notification.name} ({notification.channel}, {notification.event}) before running DemoGen. "
+			"External delivery or a later scheduled email cannot be suppressed reliably."
+		)
+
+
+def _active_record(doctype, filters):
+	if frappe.db.exists("DocType", doctype):
+		return frappe.db.exists(doctype, filters)
 
 
 @contextmanager
@@ -124,8 +154,12 @@ def recover_abandoned():
 def mutation(fn):
 	@wraps(fn)
 	def run(*args, **kwargs):
+		from osduo_demo_gen.jobs import inline_jobs
+
 		require_authorized()
-		with site_lock(), graceful_signals(), isolated_flags():
+		with site_lock(), graceful_signals(), isolated_flags(), inline_jobs({
+			"frappe.desk.doctype.notification_log.notification_log.make_notification_logs",
+		}):
 			check_integrations()
 			recover_abandoned()
 			return fn(*args, **kwargs)

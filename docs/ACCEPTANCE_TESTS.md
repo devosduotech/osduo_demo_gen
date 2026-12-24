@@ -9,7 +9,7 @@ node --check osduo_demo_gen/osduo_demo_data/page/demo_gen/demo_gen.js
 uv build
 ```
 
-Runtime: use a fresh v16 test Bench and the egress restrictions in [Security](SECURITY.md). Complete setup and disable the GST API in GST Settings before authorizing the site. To run the existing tests:
+Runtime: use the dedicated, egress-isolated developer test Bench for defence in depth. Omit `osduo_demo_gen_egress_isolated` on one authorized test site and use `0` on another; no application check should depend on either setting. Complete setup and disable the GST API in GST Settings before authorizing the site. To run the existing tests:
 
 ```sh
 bench --site demo.localhost set-config -p allow_tests True
@@ -34,7 +34,7 @@ Use medium Electrical Distributor for trading and recovery, plus a medium indust
 
 | Test | Expected result |
 | --- | --- |
-| Site authorization, isolation | Disabled site refuses all mutations including force; enabled webhooks, custom notifications, gateway accounts, GST API and unknown apps block. Network probes from web/CLI/workers/scheduler cannot reach outside services. |
+| Site authorization and integrations | Disabled site refuses CLI, Desk and worker mutations including force. Authorized sites can generate and remove data with the legacy flag unset, `0` or `1`. External integration risks block with actionable errors, and harmless internal notification configurations are allowed. Scoped email suppression also covers deferred Notification Log creation. |
 | Concurrency and graceful interruption | Launch Electrical Distributor medium; wait for committed steps. A second CLI or Desk removal cannot acquire the site lock. Send SIGINT/SIGTERM and check Interrupted and preserved committed keys. Repeat after killing the process to verify abandonment detection; do not expect graceful handling on SIGKILL. |
 | Resume and determinism | Retry the same end date, seed and options; verify completed keys are reused. Attempt a different seed, duplicate install, removal retry as install, and unrelated existing company. Compare GL, aging and stock aggregates across same-input fresh runs. |
 | Partial execution | Induce a rejected write in the test harness; assert failed/skipped steps, partial/failed job state and a nonzero CLI outcome. Remove the condition and retry. |

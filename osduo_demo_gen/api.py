@@ -10,7 +10,14 @@ import frappe
 from frappe import _
 
 from osduo_demo_gen import __version__, jobs
-from osduo_demo_gen.coordinator import authorized, busy, require_authorized, require_idle
+from osduo_demo_gen.coordinator import (
+	DemoDataError,
+	authorized,
+	busy,
+	check_integrations,
+	require_authorized,
+	require_idle,
+)
 from osduo_demo_gen.registry import DONE_STATES, Run
 
 PAGE_SIZES = ("small", "medium", "large", "custom")
@@ -73,12 +80,18 @@ def get_state() -> dict:
 	)
 	for h in history:
 		h["pack_label"] = describe(h.pack)
+	integration_error = None
+	if authorized() and not active:
+		try:
+			check_integrations()
+		except DemoDataError as e:
+			integration_error = str(e)
 	return {
 		"version": __version__,
 		"runs": runs,
 		"job": {"status": job, "active": active, **live},
 		"authorized": authorized(),
-		"egress_attested": frappe.conf.get("osduo_demo_gen_egress_isolated") in (1, "1"),
+		"integration_error": integration_error,
 		"workers": jobs.long_queue_workers(),
 		"history": history,
 		"default_company": frappe.db.get_single_value("Global Defaults", "default_company"),
@@ -183,6 +196,13 @@ def _country_name(code: str | None) -> str | None:
 
 
 # ---------------------------------------------------------------- actions
+def _queue_job(*args, **kwargs):
+	try:
+		jobs.enqueue(*args, **kwargs)
+	except DemoDataError as e:
+		frappe.throw(str(e))
+
+
 @frappe.whitelist(methods=["POST"])
 def start_install(
 	country: str,
@@ -223,7 +243,7 @@ def start_install(
 	confirm = _dry_run(options)
 	if confirm:
 		return confirm
-	jobs.enqueue("install", "osduo_demo_gen.jobs.install_job", **options)
+	_queue_job("install", "osduo_demo_gen.jobs.install_job", **options)
 	return {"queued": True}
 
 
@@ -249,7 +269,7 @@ def resume_install(run: str) -> dict:
 		dataset=params.get("dataset"),
 		force=True,  # confirmed when the install was first started
 	)
-	jobs.enqueue("install", "osduo_demo_gen.jobs.install_job", live_run=run, **options)
+	_queue_job("install", "osduo_demo_gen.jobs.install_job", live_run=run, **options)
 	return {"queued": True}
 
 
@@ -265,7 +285,7 @@ def start_uninstall(run: str, confirm_company: str) -> dict:
 	target = record.company or record.name
 	if (confirm_company or "").strip() != target:
 		frappe.throw(_("Type {0} exactly to confirm").format(frappe.bold(frappe.utils.escape_html(target))))
-	jobs.enqueue("uninstall", "osduo_demo_gen.jobs.uninstall_job", live_run=run, run_name=run)
+	_queue_job("uninstall", "osduo_demo_gen.jobs.uninstall_job", live_run=run, run_name=run)
 	return {"queued": True}
 
 

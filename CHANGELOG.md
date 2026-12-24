@@ -5,6 +5,7 @@
 - Freezes the RC2 functionality as the initial public version for dedicated ERPNext v16 demo and evaluation sites.
 - Includes 25 India packs and US, UAE and Germany Furniture Store localizations, native ERPNext workflows, and backed-up registry-only cleanup.
 - Recommends three-month datasets and documents the six-month custom configuration and known limitations.
+- Supports Internet-connected demo and trial sites on shared or dedicated Benches. Site authorization remains explicit; outbound isolation is optional. Mutation preflight checks integration capabilities and configuration.
 
 ## 1.0.0-rc.2 (development)
 

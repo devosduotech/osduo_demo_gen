@@ -1,6 +1,6 @@
 # Test results
 
-Release checks for v16.1.0 are recorded separately against the tested Git commit. The RC1 and RC2 records below are historical and do not represent reruns on v16.1.0.
+Release checks for v16.1.0 are recorded separately against the tested Git commit. The deployment-policy correction is tested with the legacy egress flag absent or zero inside the same defence-in-depth test Bench. The RC1 and RC2 records below are historical and do not represent reruns on v16.1.0.
 
 ## RC2 development acceptance
 

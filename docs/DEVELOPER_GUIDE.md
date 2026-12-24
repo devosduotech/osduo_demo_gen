@@ -2,6 +2,8 @@
 
 Read [AGENTS.md](../AGENTS.md). The package version `16.1.0` is defined in `osduo_demo_gen/__init__.py`; Flit and the Desk API read the same version. The release tag is `v16.1.0`.
 
+Keep developer mutation tests on the dedicated, egress-isolated test Bench. For authorization regression, omit the legacy isolation setting from site configuration; the test launcher can still enforce egress restrictions independently.
+
 ```sh
 python3 -m unittest discover -s osduo_demo_gen/tests
 ruff check osduo_demo_gen

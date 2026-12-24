@@ -49,7 +49,7 @@ def _dispose_site(confirm_site: str, log):
 	if frappe.conf.get("osduo_demo_gen_disposable_site") not in (1, "1"):
 		raise DemoDataError(
 			"This site is not designated as disposable. Set osduo_demo_gen_disposable_site=1 "
-			"only on a dedicated, egress-isolated test site."
+			"only on a disposable demo or test site."
 		)
 	if confirm_site != site:
 		raise DemoDataError(f"Confirmation must repeat the site name {site!r} exactly.")

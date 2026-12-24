@@ -4,13 +4,14 @@
 
 Published by OSDuo Tech LLP.
 
-The initial public release version freezes the RC2 scope for **dedicated, isolated ERPNext v16 demo and evaluation sites**. It includes [25 India industry packs](INDUSTRY_PACKS.md) and Furniture Store localizations for the United States, United Arab Emirates, and Germany.
+The initial public release version freezes the RC2 scope for **ERPNext v16 demo, trial and test sites**, including Internet-connected servers and shared Benches. It includes [25 India industry packs](INDUSTRY_PACKS.md) and Furniture Store localizations for the United States, United Arab Emirates, and Germany.
 
 ### Supported scope
 
 - Native ERPNext CRM, selling, buying, accounting and stock, including RFQs, purchase and sales returns, replenishment, stock reconciliation, and batch and serial scenarios.
 - Pack-specific manufacturing and quality, native POS and consolidation, project procurement and costing, assets, and maintenance.
 - Deterministic previews, CLI and Desk generation, matching-input recovery, backed-up registry-only removal, retained-company reuse, and guarded disposal.
+- Explicit site authorization, integration preflight and scoped email suppression. Outbound isolation is recommended where appropriate, not required.
 
 Start with a **three-month small dataset**. See [Deployment](DEPLOYMENT.md) for the six-month `custom` configuration and required ERPNext settings. Medium, large, and bounded custom options remain available. [Test Results](TEST_RESULTS.md) separates historical RC1/RC2 evidence from final regression checks.
 
