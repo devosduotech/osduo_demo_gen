@@ -120,6 +120,63 @@ class TestExecution(UnitTestCase):
 			with self.assertRaisesRegex(coordinator.DemoDataError, "unknown_app.*doc_events"):
 				coordinator.check_integrations()
 
+	def test_reviewed_companion_hooks_are_scoped_during_mutations(self):
+		hooks = frappe._dict(
+			doc_events={
+				"Company": ["hrms.overrides.company.make_company_fixtures", "frappe.erpnext.company.validate"],
+				"Sales Order": ["crm.integrations.erpnext.deal_outcomes.sales_order_submitted"],
+			},
+			override_doctype_class={"Payment Entry": "hrms.overrides.employee_payment_entry.EmployeePaymentEntry"},
+			extend_doctype_class={"Assignment Rule": ["crm.overrides.assignment_rule.CRMAssignmentRule"]},
+			before_job=["crm.utils.before_job"],
+			after_job=["hrms.telemetry.after_job"],
+		)
+		def load_hooks(hook=None, default="_KEEP_DEFAULT_LIST", app_name=None):
+			if app_name is not None:
+				return frappe._dict(doc_events=hooks.doc_events)
+			if hook is not None:
+				return hooks.get(hook, [] if default == "_KEEP_DEFAULT_LIST" else default)
+			return hooks
+
+		with (
+			patch.object(frappe, "get_installed_apps", return_value=["frappe", "erpnext", "hrms", "crm"]),
+			patch.object(coordinator, "_active_record", return_value=None),
+			patch.object(frappe, "get_all", return_value=[]),
+			patch.object(frappe, "get_hooks", side_effect=load_hooks),
+		):
+			original = frappe.get_hooks
+			coordinator.check_integrations()
+			with coordinator.scoped_companion_hooks():
+				self.assertEqual(frappe.get_hooks("doc_events"), {"Company": ["frappe.erpnext.company.validate"]})
+				for hook in ("override_doctype_class", "extend_doctype_class", "before_job", "after_job"):
+					self.assertFalse(frappe.get_hooks(hook), hook)
+				self.assertEqual(frappe.get_hooks(app_name="crm").doc_events["Sales Order"],
+					["crm.integrations.erpnext.deal_outcomes.sales_order_submitted"])
+				# Other contexts in the same process keep their companion hooks.
+				Context().run(lambda: self.assertEqual(frappe.get_hooks("doc_events"), hooks.doc_events))
+				@coordinator.mutation
+				def read_hooks():
+					return frappe.get_hooks("doc_events")
+				with patch.object(coordinator, "require_authorized"):
+					self.assertEqual(read_hooks(), {"Company": ["frappe.erpnext.company.validate"]})
+			self.assertIs(frappe.get_hooks, original)
+			self.assertEqual(frappe.get_hooks("doc_events"), hooks.doc_events)
+
+	def test_unknown_companion_hooks_still_block_with_reviewed_companions_installed(self):
+		with (
+			patch.object(frappe, "get_installed_apps", return_value=["frappe", "erpnext", "hrms", "crm", "unknown_app"]),
+			patch.object(coordinator, "_active_record", return_value=None),
+			patch.object(frappe, "get_all", return_value=[]),
+			patch.object(frappe, "get_hooks", return_value=frappe._dict(
+				doc_events={"Sales Order": ["unknown_app.email"]},
+			)),
+		):
+			with self.assertRaisesRegex(coordinator.DemoDataError, "unknown_app.*doc_events"):
+				coordinator.check_integrations()
+			with coordinator.scoped_companion_hooks():
+				with self.assertRaisesRegex(coordinator.DemoDataError, "unknown_app.*doc_events"):
+					coordinator.check_integrations()
+
 	def test_known_outbound_configurations_are_refused(self):
 		for doctype in ("Payment Gateway Account", "Google Calendar", "Google Contacts", "Workflow", "Flow Trigger", "Server Script"):
 			with (

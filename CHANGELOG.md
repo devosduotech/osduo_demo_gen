@@ -6,6 +6,7 @@
 - Includes 25 India packs and US, UAE and Germany Furniture Store localizations, native ERPNext workflows, and backed-up registry-only cleanup.
 - Recommends three-month datasets and documents the six-month custom configuration and known limitations.
 - Supports Internet-connected demo and trial sites on shared or dedicated Benches. Site authorization remains explicit; outbound isolation is optional. Mutation preflight checks integration capabilities and configuration.
+- Scopes out `hrms` and `crm` document hooks and class overrides during mutations so those apps can remain installed for manually created demo records; unreviewed companions still block.
 
 ## 1.0.0-rc.2 (development)
 

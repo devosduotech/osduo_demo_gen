@@ -2,6 +2,7 @@
 
 import signal
 from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import wraps
 from threading import Lock, current_thread, main_thread
 
@@ -12,6 +13,14 @@ _mail_lock = Lock()
 _mail_users = 0
 _original_mail_process = None
 _MUTE_QUEUE_FLAG = "osduo_demo_gen_mute_email_queue"
+# Companion apps reviewed for scoped hook suppression during demo mutations only.
+# Their hooks are active again as soon as the mutation finishes.
+REVIEWED_COMPANIONS = frozenset({"hrms", "crm"})
+SCOPED_HOOKS = ("doc_events", "override_doctype_class", "extend_doctype_class", "before_job", "after_job")
+_companion_scope = ContextVar("demogen_companion_hooks", default=False)
+_companion_lock = Lock()
+_companion_users = 0
+_original_get_hooks = None
 
 
 class DemoDataError(Exception):
@@ -61,8 +70,10 @@ def check_integrations():
 
 	# Inspect execution capabilities, not the mere presence of a companion app.
 	# Unknown document hooks can also run on implicit documents during cleanup.
+	# Reviewed companions have their document hooks and class overrides scoped out by
+	# @mutation; their scheduled jobs and manual Desk work remain untouched.
 	reviewed = {"frappe", "erpnext", "osduo_demo_gen", "india_compliance"}
-	for app in sorted(installed - reviewed):
+	for app in sorted(installed - reviewed - REVIEWED_COMPANIONS):
 		hooks = frappe.get_hooks(app_name=app)
 		for hook in ("doc_events", "override_doctype_class", "extend_doctype_class", "before_job", "after_job"):
 			if hooks.get(hook):
@@ -138,6 +149,68 @@ def _guard_mail_queue():
 				_original_mail_process = None
 
 
+def _filter_companion_hooks(value):
+	prefixes = tuple(f"{app}." for app in REVIEWED_COMPANIONS)
+	if isinstance(value, str):
+		return None if value.startswith(prefixes) else value
+	if isinstance(value, dict):
+		out = {}
+		for key, item in value.items():
+			filtered = _filter_companion_hooks(item)
+			if filtered not in (None, [], {}):
+				out[key] = filtered
+		return out
+	if isinstance(value, (list, tuple)):
+		out = [item for item in (_filter_companion_hooks(v) for v in value) if item not in (None, [], {})]
+		return type(value)(out) if isinstance(value, tuple) else out
+	return value
+
+
+def _without_companion_hooks(original):
+	@wraps(original)
+	def get_hooks(hook=None, default="_KEEP_DEFAULT_LIST", app_name=None):
+		result = original(hook=hook, default=default, app_name=app_name)
+		if app_name is not None or not _companion_scope.get():
+			return result
+		if hook is not None:
+			return _filter_companion_hooks(result) if hook in SCOPED_HOOKS else result
+		return frappe._dict({
+			name: (_filter_companion_hooks(value) if name in SCOPED_HOOKS else value)
+			for name, value in result.items()
+		})
+
+	return get_hooks
+
+
+@contextmanager
+def scoped_companion_hooks():
+	"""Scope out reviewed companion hooks for this execution context only."""
+	global _companion_users, _original_get_hooks
+	token = _companion_scope.set(True)
+	with _companion_lock:
+		if not _companion_users:
+			_original_get_hooks = frappe.get_hooks
+			frappe.get_hooks = _without_companion_hooks(_original_get_hooks)
+		_companion_users += 1
+	saved_doc_events = getattr(frappe.local, "doc_events_hooks", None)
+	if hasattr(frappe.local, "doc_events_hooks"):
+		del frappe.local.doc_events_hooks
+	try:
+		yield
+	finally:
+		if saved_doc_events is None:
+			if hasattr(frappe.local, "doc_events_hooks"):
+				del frappe.local.doc_events_hooks
+		else:
+			frappe.local.doc_events_hooks = saved_doc_events
+		with _companion_lock:
+			_companion_users -= 1
+			if not _companion_users:
+				frappe.get_hooks = _original_get_hooks
+				_original_get_hooks = None
+		_companion_scope.reset(token)
+
+
 @contextmanager
 def graceful_signals():
 	def terminate(_signum, _frame):
@@ -195,9 +268,15 @@ def mutation(fn):
 		from osduo_demo_gen.jobs import inline_jobs
 
 		require_authorized()
-		with site_lock(), graceful_signals(), isolated_flags(), inline_jobs({
-			"frappe.desk.doctype.notification_log.notification_log.make_notification_logs",
-		}):
+		with (
+			site_lock(),
+			graceful_signals(),
+			isolated_flags(),
+			scoped_companion_hooks(),
+			inline_jobs({
+				"frappe.desk.doctype.notification_log.notification_log.make_notification_logs",
+			}),
+		):
 			check_integrations()
 			recover_abandoned()
 			return fn(*args, **kwargs)
