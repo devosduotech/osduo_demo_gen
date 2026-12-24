@@ -7,6 +7,7 @@
 - Recommends three-month datasets and documents the six-month custom configuration and known limitations.
 - Supports Internet-connected demo and trial sites on shared or dedicated Benches. Site authorization remains explicit; outbound isolation is optional. Mutation preflight checks integration capabilities and configuration.
 - Scopes out `hrms` and `crm` document hooks and class overrides during mutations so those apps can remain installed for manually created demo records; unreviewed companions still block.
+- Adds install-time demo-site setup (authorization plus clearing known integration blockers, opt-out via `osduo_demo_gen_auto_configure = 0`) and a repeatable `demo-gen configure` command.
 
 ## 1.0.0-rc.2 (development)
 

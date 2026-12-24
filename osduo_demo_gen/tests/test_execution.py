@@ -210,6 +210,55 @@ class TestExecution(UnitTestCase):
 						with self.assertRaisesRegex(coordinator.DemoDataError, f"Notification Test.*{channel}"):
 							coordinator.check_integrations()
 
+	def test_configure_demo_site_clears_real_site_blockers(self):
+		from uuid import uuid4
+
+		from osduo_demo_gen import install
+
+		tag = uuid4().hex[:8]
+		webhook = frappe.get_doc({
+			"doctype": "Webhook",
+			"name": f"DemoGen Configure Test {tag}",
+			"webhook_doctype": "ToDo",
+			"request_url": "https://example.invalid/demo-gen-test",
+			"request_method": "POST",
+			"enabled": 1,
+		}).insert(ignore_permissions=True)
+
+		notification = frappe.get_doc({
+			"doctype": "Notification",
+			"document_type": "ToDo",
+			"event": "Save",
+			"channel": "Email",
+			"subject": f"DemoGen Configure Test {tag}",
+			"message": "Test",
+			"enabled": 1,
+		}).insert(ignore_permissions=True)
+
+		def cleanup():
+			frappe.db.delete("Webhook", {"name": webhook.name})
+			frappe.db.delete("Notification", {"name": notification.name})
+			frappe.db.commit()
+
+		self.addCleanup(cleanup)
+
+		india = "india_compliance" in frappe.get_installed_apps()
+		original_api = frappe.db.get_single_value("GST Settings", "enable_api") if india else None
+		if original_api is not None:
+			frappe.db.set_single_value("GST Settings", "enable_api", 1)
+			self.addCleanup(lambda: (frappe.db.set_single_value("GST Settings", "enable_api", original_api), frappe.db.commit()))
+
+		with patch.dict(frappe.conf, {"osduo_demo_gen_enabled": 1}):
+			with self.assertRaisesRegex(coordinator.DemoDataError, webhook.name):
+				coordinator.check_integrations()
+			changes = install.configure_demo_site()
+		self.assertTrue(any(webhook.name in line for line in changes))
+		self.assertTrue(any(notification.name in line for line in changes))
+		self.assertFalse(frappe.db.get_value("Webhook", webhook.name, "enabled"))
+		self.assertFalse(frappe.db.get_value("Notification", notification.name, "enabled"))
+		if original_api is not None:
+			self.assertFalse(frappe.db.get_single_value("GST Settings", "enable_api"))
+
 	def test_internal_notification_jobs_run_inline_under_email_flags(self):
 		name = "frappe.desk.doctype.notification_log.notification_log.make_notification_logs"
 		enqueue = Mock()

@@ -5,6 +5,7 @@
                      [--size small|medium|large] [--seed N] [--end-date YYYY-MM-DD]
                      [--home-state TN] [--demo-company-name NAME] [--use-wizard-company]
                      [--unregistered] [--force]
+    demo-gen configure
     demo-gen status
     demo-gen history [--run DD-RUN-00001] [--limit 10]
     demo-gen verify [--run DD-RUN-00001]
@@ -174,6 +175,24 @@ def install(
 		if verbose:
 			_counts_table(run.counts())
 		click.echo("Check it with: demo-gen verify. Remove it with: demo-gen uninstall.")
+
+	_run(context, go)
+
+
+@demo_gen.command("configure")
+@pass_context
+def configure(context):
+	"""Apply and re-check the demo-site defaults required for generation."""
+	from osduo_demo_gen import install
+
+	def go():
+		changes = install.configure_demo_site()
+		if changes:
+			for line in changes:
+				click.echo(line)
+			click.echo("Restart Bench processes so site configuration takes effect in long-lived workers.")
+		else:
+			click.echo("Demo site is already configured for OSDuo DemoGen.")
 
 	_run(context, go)
 

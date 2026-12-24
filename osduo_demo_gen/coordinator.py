@@ -3,6 +3,7 @@
 import signal
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from functools import wraps
 from threading import Lock, current_thread, main_thread
 
@@ -49,7 +50,20 @@ def require_authorized():
 		raise DemoDataError("This site has not authorized OSDuo DemoGen mutations.")
 
 
-def check_integrations():
+@dataclass(frozen=True)
+class IntegrationBlocker:
+	"""One blocking site configuration, with the action install-time setup can take."""
+
+	action: str  # "disable", "single", "delete", or "manual"
+	doctype: str
+	name: str
+	field: str | None
+	value: int
+	message: str
+
+
+def integration_blockers():
+	"""Yield the site's blocking configurations in preflight order."""
 	installed = set(frappe.get_installed_apps())
 	for doctype, filters, action in (
 		("Webhook", {"enabled": 1}, "Disable enabled Webhooks or use a separate demo site."),
@@ -60,13 +74,25 @@ def check_integrations():
 		("Flow Trigger", {"enabled": 1, "event": "DocType Event"}, "Disable enabled DocType Event Flow Triggers."),
 	):
 		if record := _active_record(doctype, filters):
-			raise DemoDataError(f"Demo operations are blocked by {doctype} {record}. {action}")
+			if doctype == "Payment Gateway Account":
+				yield IntegrationBlocker("delete", doctype, record, None, 0,
+					f"Demo operations are blocked by {doctype} {record}. {action}")
+			elif doctype in ("Google Calendar", "Google Contacts"):
+				field = "push_to_google_calendar" if doctype == "Google Calendar" else "push_to_google_contacts"
+				yield IntegrationBlocker("single", doctype, field, None, 0,
+					f"Demo operations are blocked by {doctype} {record}. {action}")
+			else:
+				field = "send_email_alert" if doctype == "Workflow" else "enabled"
+				yield IntegrationBlocker("disable", doctype, record, field, 0,
+					f"Demo operations are blocked by {doctype} {record}. {action}")
 	if frappe.conf.get("server_script_enabled") and (
 		script := _active_record("Server Script", {"disabled": 0, "script_type": ["in", ("DocType Event", "Permission Query")]})
 	):
-		raise DemoDataError(f"Disable active Server Script {script} or use a demo site without document scripts.")
+		yield IntegrationBlocker("disable", "Server Script", script, "disabled", 1,
+			f"Disable active Server Script {script} or use a demo site without document scripts.")
 	if "india_compliance" in installed and frappe.db.get_single_value("GST Settings", "enable_api"):
-		raise DemoDataError("Disable Enable API in GST Settings before running DemoGen.")
+		yield IntegrationBlocker("single", "GST Settings", "enable_api", None, 0,
+			"Disable Enable API in GST Settings before running DemoGen.")
 
 	# Inspect execution capabilities, not the mere presence of a companion app.
 	# Unknown document hooks can also run on implicit documents during cleanup.
@@ -77,10 +103,9 @@ def check_integrations():
 		hooks = frappe.get_hooks(app_name=app)
 		for hook in ("doc_events", "override_doctype_class", "extend_doctype_class", "before_job", "after_job"):
 			if hooks.get(hook):
-				raise DemoDataError(
+				yield IntegrationBlocker("manual", app, hook, None, 0,
 					f"App {app} registers {hook} hooks that DemoGen cannot isolate. "
-					"Use a demo site without this app or have the integration reviewed for supported use."
-				)
+					"Use a demo site without this app or have the integration reviewed for supported use.")
 
 	standard_email = {"Material Request Receipt Notification", "Notification for new fiscal year"}
 	document_events = {"New", "Save", "Submit", "Cancel", "Value Change", "Method", "Custom"}
@@ -93,10 +118,14 @@ def check_integrations():
 			and notification.is_standard and notification.event in document_events
 		):
 			continue
-		raise DemoDataError(
+		yield IntegrationBlocker("disable", "Notification", notification.name, "enabled", 0,
 			f"Disable Notification {notification.name} ({notification.channel}, {notification.event}) before running DemoGen. "
-			"External delivery or a later scheduled email cannot be suppressed reliably."
-		)
+			"External delivery or a later scheduled email cannot be suppressed reliably.")
+
+
+def check_integrations():
+	for blocker in integration_blockers():
+		raise DemoDataError(blocker.message)
 
 
 def _active_record(doctype, filters):

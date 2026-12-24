@@ -9,6 +9,7 @@ app_license = "gpl-3.0"
 
 required_apps = ["erpnext"]
 before_install = "osduo_demo_gen.install.before_install"
+after_install = "osduo_demo_gen.install.after_install"
 before_app_install = "osduo_demo_gen.install.check_companion_install"
 before_uninstall = "osduo_demo_gen.install.before_uninstall"
 

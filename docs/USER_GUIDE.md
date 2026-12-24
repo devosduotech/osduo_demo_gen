@@ -1,6 +1,6 @@
 # User guide
 
-Use a demonstration, trial, or test site. The Desk page shows whether the operator has authorized changes and identifies integration settings that block them. An operator enables the site with `bench --site SITE set-config -p osduo_demo_gen_enabled 1`. Preview and verification remain available as read-only operations. See [Security](SECURITY.md).
+Use a demonstration, trial, or test site. Installation authorizes the site and clears the known integration blockers; the Desk page shows the authorization status and any remaining integration settings that block generation. An operator can toggle authorization with `bench --site SITE set-config -p osduo_demo_gen_enabled 1` (or `0`), and re-apply the demo defaults with `bench --site SITE demo-gen configure`. Preview and verification remain available as read-only operations. See [Security](SECURITY.md).
 
 Open **OSDuo DemoGen** in Desk as a System Manager, select country, industry/pack and size, and preview the plan. Currency follows the locale. The preview reports planned steps by DocType, resolved modules/scenarios and operational warehouses. Company setup and implicit ERPNext records are additional.
 
