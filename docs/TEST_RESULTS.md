@@ -1,5 +1,7 @@
 # Test results
 
+Release checks for v16.1.0 are recorded separately against the tested Git commit. The RC1 and RC2 records below are historical and do not represent reruns on v16.1.0.
+
 ## RC2 development acceptance
 
 The runs below used the isolated v16 Bench described later on this page, with an end date of `2026-11-08` and seeds 1 or 17. All 25 India packs went through small dataset generation, verification and removal. The matrix reflects successful runs across RC2 development iterations; some packs passed on earlier source before later shared checks were added. **These results do not constitute customer approval.**

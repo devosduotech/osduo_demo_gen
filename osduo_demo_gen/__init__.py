@@ -1,7 +1,7 @@
 import sys
 import time
 
-__version__ = "1.0.0rc2"
+__version__ = "16.1.0"
 
 # When this process loaded each of the app's modules. A background worker started before the
 # app was updated keeps the modules it had loaded, and the jobs it forks inherit them; such a

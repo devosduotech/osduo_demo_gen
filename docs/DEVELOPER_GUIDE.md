@@ -1,6 +1,6 @@
 # Developer guide
 
-Read [AGENTS.md](../AGENTS.md). Python package version `1.0.0rc2` is the PEP 440 representation of the proposed `v1.0.0-rc.2` release.
+Read [AGENTS.md](../AGENTS.md). The package version `16.1.0` is defined in `osduo_demo_gen/__init__.py`; Flit and the Desk API read the same version. The release tag is `v16.1.0`.
 
 ```sh
 python3 -m unittest discover -s osduo_demo_gen/tests

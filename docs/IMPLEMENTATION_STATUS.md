@@ -1,6 +1,6 @@
 # Implementation status and traceability
 
-Target: `v1.0.0-rc.2`, branch `feature/osduo-demogen-v1`, starting commit `102af4b`. **Internal acceptance only.** “Implemented” describes the code in the branch. Runtime evidence and exceptions are in [TEST_RESULTS.md](TEST_RESULTS.md).
+**Frozen v16.1.0 scope:** initial public version for fresh, dedicated, isolated ERPNext v16 demo and evaluation sites. The release preserves the validated RC2 functionality. “Implemented” describes available functionality; partial and deferred items below are planned for later work. [TEST_RESULTS.md](TEST_RESULTS.md) distinguishes development evidence from release regression checks.
 
 | Requirement | Source | Test/evidence | Status |
 | --- | --- | --- | --- |
@@ -22,4 +22,4 @@ Target: `v1.0.0-rc.2`, branch `feature/osduo-demogen-v1`, starting commit `102af
 | §16 Localization | `locales/`, `india/`, localized YAML | 12 golden fixtures; small India/US/UAE/Germany runtime runs | Inherited localizations preserved; broader registration combinations remain open |
 | §17 Desk | `api.py`, `jobs.py`, `osduo_demo_data/page/demo_gen/` | JS syntax, role/API/job tests and live RQ worker | Implemented for supported scenarios; live browser and worker-failure acceptance pending |
 | §18 Verification | `verify/`, `service.py` | Upstream ledger checks, plan audit, industry links and removal residue checks | Adds native POS ledger, work order, quality, stock, cost-centre and asset checks; unsupported workflows are excluded from the pass count |
-| §§19–23 Testing, docs, release | `tests/`, `.github/workflows/tests-v16.yml`, `docs/` | [Test Results](TEST_RESULTS.md) and clean Git review | Internal acceptance; no customer release approval |
+| §§19–23 Testing, docs, release | `tests/`, `.github/workflows/tests-v16.yml`, `docs/` | [Test Results](TEST_RESULTS.md) and Git review | Dedicated demo/evaluation scope; production use unsupported |

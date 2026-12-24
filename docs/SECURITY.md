@@ -1,6 +1,6 @@
 # Security and site isolation
 
-Run this application on a dedicated demo site, without live credentials, payment gateway accounts, enabled webhooks or custom notifications. GST API access must be disabled. Reviewed apps are enforced by an allowlist. Standard ERPNext email-only notifications are permitted on the isolated site; generation mutes Frappe email in its execution context and restores temporary flags.
+Run this application on a fresh, dedicated demo or test site, without live credentials, payment gateway accounts, enabled webhooks or custom notifications. Production databases are unsupported. Authorization is off by default. GST API access must be disabled. Reviewed apps are enforced by an allowlist. Standard ERPNext email-only notifications are permitted on the isolated site; generation mutes Frappe email in its execution context and restores temporary flags.
 
 ## Required network controls
 

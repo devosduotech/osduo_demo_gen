@@ -73,6 +73,7 @@ class DemoGenPage {
 				.demo-gen .dg-help code { white-space: pre-wrap; }
 				.demo-gen .progress { height: 8px; margin: 8px 0; }
 			</style>
+			<div class="dg-version dg-muted"></div>
 			<div class="dg-intro dg-muted" style="margin-bottom: var(--margin-lg)"></div>
 			<div class="dg-safety dg-note"></div>
 			<div class="dg-job"></div>
@@ -109,6 +110,9 @@ class DemoGenPage {
 		const safety_changed = this.state && (this.state.authorized !== state.authorized ||
 			this.state.egress_attested !== state.egress_attested);
 		this.state = state;
+		this.$body.find(".dg-version").text(
+			state.version ? __("Realistic Business Data. Ready for Demonstration. · OSDuo Tech LLP · v{0}", [state.version]) : ""
+		);
 		this.$body.find(".dg-safety").text(state.authorized && state.egress_attested
 			? __("Demo site authorized. Outbound isolation has been attested by the site operator.")
 			: __("Demo operations are disabled. The site operator must configure outbound isolation and authorize this site."));

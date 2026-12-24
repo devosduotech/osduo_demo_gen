@@ -8,7 +8,7 @@ All packs include the trading workflow. New India profiles use curated customers
 | Hospitality | Restaurant, Hotel, Catering, Cloud Kitchen | Restaurant/cloud kitchen: food preparation and counter billing. Catering: event projects and recipe production. Hotel: guest supplies, banquet project and service billing. |
 | Construction | Civil Construction, Interior Construction, MEP Contracting | Ordered project tasks, site procurement and material issues, milestone service orders and invoices. |
 | EPC | Industrial EPC, Solar EPC, Water Treatment EPC | Engineering/procurement/installation/commissioning task sequences; site costs and milestone billing. |
-| Retail | Supermarket, Multi-outlet Retail, Furniture Store | The new packs transfer stock into outlet warehouses and bill against those warehouses with ordinary Sales Invoices and Payment Entries. Furniture Store preserves the existing retail/trade mix. |
+| Retail | Supermarket, Multi-outlet Retail, Furniture Store | Supermarket and Multi-outlet Retail transfer stock to outlet warehouses and exercise native POS. Furniture Store preserves the existing retail/trade mix. |
 | Distribution | Electrical Distributor, Industrial Distributor | Electrical retains the dealer, project and counter channels. Industrial adds maintenance-spares pipeline and replenishment to a counter warehouse. |
 | Sales and Services | Equipment Sales and Service, Calibration Laboratory, IT Services | Service quotation, order and invoice; installation/calibration/IT task chains. Equipment includes a Warranty Claim example. |
 
@@ -16,4 +16,4 @@ The base records are in [`packs/industries.yml`](../osduo_demo_gen/packs/industr
 
 The retail POS scenarios use ERPNext POS Profiles, openings, invoices, returns, pricing rules, settlement and consolidated ledger vouchers. Manufacturing scenarios use stocked intermediates, routing, Production Plans and Job Cards. Metal Fabrication adds recoverable scrap and subcontract receipt process loss. Electronics Assembly and IT Services add serialized stock scenarios. Equipment Sales & Service includes asset depreciation, maintenance visits and spare consumption.
 
-Hotel reservations, housekeeping, table service, delivery platform connectors, advanced BOQ/retention, and calibration certificates need application-specific support. HRMS and Frappe CRM do not have validated generation adapters in this candidate. See [test results](TEST_RESULTS.md) for runtime evidence by pack.
+Hotel reservations, housekeeping, table service, delivery platform connectors, advanced BOQ/retention, and calibration certificates need application-specific support. HRMS and Frappe CRM generation are deferred in v16.1.0. See [test results](TEST_RESULTS.md) for runtime evidence by pack.

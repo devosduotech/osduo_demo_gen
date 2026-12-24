@@ -1,7 +1,7 @@
 app_name = "osduo_demo_gen"
 app_title = "OSDuo DemoGen"
 app_publisher = "OSDuo Tech LLP"
-app_description = "Generates realistic, removable demo data for ERPNext v16+ (India, United States, United Arab Emirates, Germany)"
+app_description = "Multi-industry demo data generator for ERPNext v16. Realistic Business Data. Ready for Demonstration."
 app_license = "gpl-3.0"
 
 # Apps
@@ -17,7 +17,6 @@ before_uninstall = "osduo_demo_gen.install.before_uninstall"
 add_to_apps_screen = [
 	{
 		"name": "osduo_demo_gen",
-		"logo": "/assets/osduo_demo_gen/images/demo-gen-logo.svg",
 		"title": "OSDuo DemoGen",
 		"route": "/desk/demo-gen",
 		"has_permission": "osduo_demo_gen.api.has_app_permission",

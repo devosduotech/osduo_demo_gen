@@ -1,5 +1,11 @@
 # Changelog
 
+## 16.1.0
+
+- Freezes the RC2 functionality as the initial public version for dedicated ERPNext v16 demo and evaluation sites.
+- Includes 25 India packs and US, UAE and Germany Furniture Store localizations, native ERPNext workflows, and backed-up registry-only cleanup.
+- Recommends three-month datasets and documents the six-month custom configuration and known limitations.
+
 ## 1.0.0-rc.2 (development)
 
 - Added multi-level manufacturing, native subcontracting with supplied stock and process loss, scrap receipts, and linked quality inspections.

@@ -9,7 +9,7 @@ Thin wrappers over osduo_demo_gen.service, like the CLI:
 import frappe
 from frappe import _
 
-from osduo_demo_gen import jobs
+from osduo_demo_gen import __version__, jobs
 from osduo_demo_gen.coordinator import authorized, busy, require_authorized, require_idle
 from osduo_demo_gen.registry import DONE_STATES, Run
 
@@ -74,6 +74,7 @@ def get_state() -> dict:
 	for h in history:
 		h["pack_label"] = describe(h.pack)
 	return {
+		"version": __version__,
 		"runs": runs,
 		"job": {"status": job, "active": active, **live},
 		"authorized": authorized(),

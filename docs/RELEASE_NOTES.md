@@ -1,7 +1,24 @@
-# Release notes — v1.0.0-rc.2 development
+# OSDuo DemoGen v16.1.0
 
-This candidate extends the existing 25 India packs with native ERPNext manufacturing, stock, POS, procurement, project and asset workflows. It adds eligible retained-company reuse and a CLI disposal preflight for dedicated sites. See [test results](TEST_RESULTS.md) for runtime evidence and open gates. This candidate is for internal evaluation.
+**Realistic Business Data. Ready for Demonstration.**
 
-Curated industry packs use revision 2. Remove existing revision-1 demo runs through registry-only cleanup before installing the revised packs. The inherited Furniture Store and Electrical Distributor planners retain their original profiles.
+Published by OSDuo Tech LLP.
 
-Install on a fresh, dedicated site. No upstream database migration or co-installation is supported. Snapshot mutations and release publishing are disabled; the former bulk removal and backup bypass options were removed. Verify the runtime matrix and known limitations in [Implementation Status](IMPLEMENTATION_STATUS.md) before considering rollout.
+The initial public release version freezes the RC2 scope for **dedicated, isolated ERPNext v16 demo and evaluation sites**. It includes [25 India industry packs](INDUSTRY_PACKS.md) and Furniture Store localizations for the United States, United Arab Emirates, and Germany.
+
+### Supported scope
+
+- Native ERPNext CRM, selling, buying, accounting and stock, including RFQs, purchase and sales returns, replenishment, stock reconciliation, and batch and serial scenarios.
+- Pack-specific manufacturing and quality, native POS and consolidation, project procurement and costing, assets, and maintenance.
+- Deterministic previews, CLI and Desk generation, matching-input recovery, backed-up registry-only removal, retained-company reuse, and guarded disposal.
+
+Start with a **three-month small dataset**. See [Deployment](DEPLOYMENT.md) for the six-month `custom` configuration and required ERPNext settings. Medium, large, and bounded custom options remain available. [Test Results](TEST_RESULTS.md) separates historical RC1/RC2 evidence from final regression checks.
+
+### Known limitations
+
+- HRMS and Frappe CRM data generation are deferred. Core trading modules run together.
+- Specialized hotel reservations, housekeeping, calibration, and advanced industry integrations are outside the release scope.
+- Secure snapshot creation and restoration are deferred; snapshot operations and automatic snapshot publishing are disabled.
+- Full large-dataset and browser-based Desk acceptance, exhaustive shared-master comparison, and distributed database failover are incomplete.
+
+Use a fresh site; production execution, migration from `erpnext_demo_gen`, and co-installation are unsupported. Follow [Installation](INSTALLATION.md) and [Security](SECURITY.md). OSDuo DemoGen preserves GPL-3.0 and acknowledges [thava/erpnext_demo_gen](https://github.com/thava/erpnext_demo_gen) as upstream.
