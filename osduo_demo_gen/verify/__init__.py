@@ -149,32 +149,66 @@ def check_industries(ctx) -> list[Check]:
 		owned.setdefault(row.ref_doctype, set()).add(row.ref_name)
 	if orders := owned.get("Work Order"):
 		inconsistent = []
+		unposted = []
 		for name in sorted(orders):
 			order = frappe.get_doc("Work Order", name)
-			bom_item = frappe.db.get_value("BOM", order.bom_no, "item")
+			bom = frappe.get_doc("BOM", order.bom_no)
 			entries = frappe.get_all("Stock Entry", filters={
 				"work_order": name, "purpose": "Manufacture", "docstatus": 1,
 			}, fields=["name", "fg_completed_qty"])
 			reported = sum(flt(row.fg_completed_qty) for row in entries)
 			if (
-				bom_item != order.production_item
+				bom.item != order.production_item
 				or abs(reported - flt(order.produced_qty)) > 0.001
 				or any(row.name not in owned.get("Stock Entry", ()) for row in entries)
 			):
 				inconsistent.append(name)
+			for entry in entries:
+				rows = frappe.get_all("Stock Ledger Entry", filters={
+					"voucher_type": "Stock Entry", "voucher_no": entry.name, "is_cancelled": 0,
+				}, fields=["item_code", "actual_qty", "stock_value_difference"])
+				finished_qty = sum(flt(row.actual_qty) for row in rows if row.item_code == order.production_item)
+				outputs = {row.item_code for row in rows if row.actual_qty > 0}
+				scrap = {row.item_code for row in bom.secondary_items if row.secondary_item_type == "Scrap"}
+				if (
+					abs(finished_qty - flt(entry.fg_completed_qty)) > 0.001
+					or not any(row.actual_qty < 0 and row.stock_value_difference < 0 for row in rows)
+					or not any(row.item_code == order.production_item and row.stock_value_difference > 0 for row in rows)
+					or not scrap <= outputs
+				):
+					unposted.append(entry.name)
 		checks.append(Check("Work Orders, BOMs and manufactured quantities agree", not inconsistent,
 			", ".join(inconsistent[:5]) or f"{len(orders)} Work Orders"))
+		checks.append(Check("manufacturing posts component costs, finished quantities and planned scrap", not unposted,
+			", ".join(unposted[:5]) or "manufacturing stock ledger reconciled"))
+	expired = frappe.db.sql(
+		"""select distinct sle.name from `tabStock Ledger Entry` sle
+		left join `tabSerial and Batch Entry` e on e.parent = sle.serial_and_batch_bundle
+		join `tabBatch` b on b.name = coalesce(nullif(e.batch_no, ''), sle.batch_no)
+		where sle.company = %s and sle.is_cancelled = 0 and sle.actual_qty < 0
+		and b.expiry_date is not null and b.expiry_date < sle.posting_date""",
+		ctx.company,
+	)
+	if owned.get("Batch"):
+		checks.append(Check("outward batch postings respect expiry", not expired,
+			f"{len(expired)} expired outward rows" if expired else "all issued batches were within shelf life"))
 	if inspections := owned.get("Quality Inspection"):
+		done = ctx.run.done_map()
+		expected = {
+			done.get(step.key): "Accepted" if step.params["accepted"] else "Rejected"
+			for step in (ctx.plan or ()) if step.builder == "demo_quality"
+		}
 		broken = []
 		for name in sorted(inspections):
 			doc = frappe.get_doc("Quality Inspection", name)
 			if (
 				doc.status not in ("Accepted", "Rejected")
+				or (name in expected and doc.status != expected[name])
 				or (doc.reference_type, doc.reference_name) == (None, None)
 				or doc.reference_name not in owned.get(doc.reference_type, ())
 			):
 				broken.append(name)
-		checks.append(Check("quality inspections reference generated source documents", not broken,
+		checks.append(Check("quality inspections have planned outcomes and generated sources", not broken,
 			", ".join(broken[:5]) or f"{len(inspections)} inspections"))
 	if batches := owned.get("Batch"):
 		broken = []
@@ -188,10 +222,235 @@ def check_industries(ctx) -> list[Check]:
 				broken.append(name)
 		checks.append(Check("batch dates and item ownership are valid", not broken,
 			", ".join(broken[:5]) or f"{len(batches)} batches"))
+		batch_sales = [step.key for step in (ctx.plan or ()) if step.builder == "demo_batch_sale"]
+		if batch_sales:
+			sales = ctx.run.done_map()
+			untraced = []
+			for key in batch_sales:
+				voucher = sales.get(key)
+				traced = voucher and frappe.db.sql(
+					"""select out_batch.batch_no
+					from `tabStock Ledger Entry` sale
+					join `tabSerial and Batch Entry` out_batch on out_batch.parent = sale.serial_and_batch_bundle
+					join `tabSerial and Batch Entry` built_batch on built_batch.batch_no = out_batch.batch_no
+					join `tabStock Ledger Entry` built on built.serial_and_batch_bundle = built_batch.parent
+					join `tabStock Entry` se on se.name = built.voucher_no and se.purpose = 'Manufacture'
+					where sale.voucher_type = 'Sales Invoice' and sale.voucher_no = %s and sale.is_cancelled = 0
+					and out_batch.qty < 0 and built_batch.qty > 0 and built.item_code = sale.item_code
+					and built.company = sale.company and built.voucher_type = 'Stock Entry' and built.is_cancelled = 0
+					and built.posting_datetime <= sale.posting_datetime
+					and not exists (
+						select 1 from `tabQuality Inspection` qi where qi.batch_no = out_batch.batch_no
+						and qi.docstatus = 1 and qi.status = 'Rejected' and qi.report_date <= sale.posting_date
+					)""",
+					voucher,
+				)
+				if not traced or any(row[0] not in batches for row in traced):
+					untraced.append(voucher or key)
+			checks.append(Check("sold batches trace back to eligible manufactured receipts", not untraced,
+				", ".join(untraced[:5]) or f"{len(batch_sales)} sales traced"))
 	if tasks := owned.get("Task"):
-		broken = [name for name in sorted(tasks) if frappe.db.get_value("Task", name, "project") not in owned.get("Project", ())]
-		checks.append(Check("tasks are attached to generated projects", not broken,
-			", ".join(broken[:5]) or f"{len(tasks)} tasks"))
+		actual = frappe.get_all("Task", filters={"name": ["in", sorted(tasks)], "is_template": 0},
+			fields=["name", "project", "template_task"])
+		broken = [row.name for row in actual if row.project not in owned.get("Project", ()) or row.template_task not in tasks]
+		checks.append(Check("tasks are attached to generated projects and templates", not broken,
+			", ".join(broken[:5]) or f"{len(actual)} tasks"))
+	if openings := owned.get("POS Opening Entry"):
+		broken = []
+		for name in sorted(openings):
+			closing = frappe.db.get_value("POS Closing Entry", {"pos_opening_entry": name, "docstatus": 1}, "name")
+			if closing not in owned.get("POS Closing Entry", ()) or frappe.db.get_value("POS Opening Entry", name, "status") != "Closed":
+				broken.append(name)
+				continue
+			doc = frappe.get_doc("POS Closing Entry", closing)
+			if any(abs(flt(row.expected_amount) - flt(row.closing_amount)) > 0.01 for row in doc.payment_reconciliation):
+				broken.append(name)
+		for name in sorted(owned.get("POS Invoice", ())):
+			doc = frappe.get_doc("POS Invoice", name)
+			amount = doc.rounded_total or doc.grand_total
+			if (
+				doc.consolidated_invoice not in owned.get("Sales Invoice", ())
+				or abs(flt(doc.paid_amount) - flt(amount)) > 0.01
+				or not frappe.db.exists("GL Entry", {"voucher_type": "Sales Invoice", "voucher_no": doc.consolidated_invoice, "is_cancelled": 0})
+				or not frappe.db.exists("Stock Ledger Entry", {"voucher_type": "Sales Invoice", "voucher_no": doc.consolidated_invoice, "is_cancelled": 0})
+			):
+				broken.append(name)
+		checks.append(Check("native POS sessions and payments reconcile to stock and GL vouchers", not broken,
+			", ".join(broken[:5]) or f"{len(openings)} closed sessions"))
+	if rules := owned.get("Pricing Rule"):
+		from erpnext.accounts.doctype.pricing_rule.utils import get_applied_pricing_rules
+
+		applied = set()
+		for name in sorted(owned.get("POS Invoice", ())):
+			doc = frappe.get_doc("POS Invoice", name)
+			for row in doc.items:
+				if flt(row.discount_percentage) > 0:
+					applied.update(get_applied_pricing_rules(row.pricing_rules))
+		missing = rules - applied
+		checks.append(Check("POS promotions apply registered pricing rules", not missing,
+			", ".join(sorted(missing)[:5]) or f"{len(rules)} rules applied"))
+	if orders := owned.get("Production Plan"):
+		unlinked = [name for name in sorted(orders) if not frappe.db.exists("Work Order", {"production_plan": name, "docstatus": 1})]
+		checks.append(Check("production plans have submitted Work Orders", not unlinked, ", ".join(unlinked[:5]) or f"{len(orders)} plans"))
+	if cards := owned.get("Job Card"):
+		unlinked = []
+		for name in sorted(cards):
+			doc = frappe.get_doc("Job Card", name)
+			if doc.work_order not in owned.get("Work Order", ()) or (
+				doc.docstatus == 1 and (not doc.time_logs or flt(doc.total_completed_qty) <= 0)
+			):
+				unlinked.append(name)
+		checks.append(Check("job cards link to Work Orders and retain completed time logs", not unlinked,
+			", ".join(unlinked[:5]) or f"{len(cards)} cards"))
+	if orders := owned.get("Subcontracting Order"):
+		broken = []
+		for name in sorted(orders):
+			doc = frappe.get_doc("Subcontracting Order", name)
+			receipt = frappe.db.sql(
+				"""select sr.name, i.process_loss_qty from `tabSubcontracting Receipt` sr
+				join `tabSubcontracting Receipt Item` i on i.parent = sr.name
+				where sr.docstatus = 1 and i.subcontracting_order = %s""",
+				name,
+			)
+			if doc.docstatus != 1 or not any(
+				voucher in owned.get("Subcontracting Receipt", ()) and flt(loss) > 0
+				and frappe.db.exists("Stock Ledger Entry", {"voucher_type": "Subcontracting Receipt",
+					"voucher_no": voucher, "actual_qty": [">", 0], "is_cancelled": 0})
+				for voucher, loss in receipt
+			):
+				broken.append(name)
+		checks.append(Check("subcontracting receipts post stock and process loss", not broken,
+			", ".join(broken[:5]) or f"{len(orders)} subcontracting orders"))
+	if projects := owned.get("Project"):
+		broken = []
+		profitability = []
+		bills_planned = "demo_service_invoice" in {step.builder for step in (ctx.plan or ())}
+		for name in sorted(projects):
+			expense = frappe.db.sql(
+				"""select je.name from `tabJournal Entry` je
+				join `tabJournal Entry Account` a on a.parent = je.name
+				where je.company = %s and je.docstatus = 1 and a.project = %s limit 1""",
+				(ctx.company, name),
+			)
+			timesheets = frappe.db.count("Timesheet", {"parent_project": name, "docstatus": 1})
+			billing = frappe.db.count("Sales Invoice", {"project": name, "docstatus": 1})
+			cost = frappe.db.sql(
+				"""select i.parent from `tabPurchase Invoice Item` i
+				join `tabPurchase Invoice` p on p.name = i.parent
+				where p.docstatus = 1 and i.project = %s limit 1""",
+				name,
+			)
+			if not (expense and timesheets and cost and (billing or not bills_planned)):
+				broken.append(name)
+			center = frappe.db.get_value("Project", name, "cost_center")
+			if center:
+				income, spending = frappe.db.sql(
+					"""select coalesce(sum(case when a.root_type = 'Income' then g.credit - g.debit end), 0),
+						coalesce(sum(case when a.root_type = 'Expense' then g.debit - g.credit end), 0)
+					from `tabGL Entry` g join `tabAccount` a on a.name = g.account
+					where g.company = %s and g.project = %s and g.cost_center = %s and g.is_cancelled = 0""",
+					(ctx.company, name, center),
+				)[0]
+				if spending <= 0 or (bills_planned and income <= 0):
+					broken.append(name)
+				profitability.append(f"{name}: {flt(income - spending, 2):,.2f}")
+		checks.append(Check("projects carry planned costs and billing with posted cost-centre activity", not broken,
+			", ".join(broken[:5]) or f"{len(projects)} projects"))
+		if profitability:
+			checks[-1].detail += "; GL margin: " + ", ".join(profitability)
+	if serials := owned.get("Serial No"):
+		broken = []
+		for name in sorted(serials):
+			doc = frappe.get_doc("Serial No", name)
+			if doc.item_code not in owned.get("Item", ()) or doc.company != ctx.company:
+				broken.append(name)
+		checks.append(Check("serial numbers belong to generated stock items", not broken,
+			", ".join(broken[:5]) or f"{len(serials)} serial numbers"))
+		imbalanced = frappe.db.sql(
+			"""select e.serial_no from `tabSerial and Batch Entry` e
+			join `tabStock Ledger Entry` sle on sle.serial_and_batch_bundle = e.parent
+			where sle.company = %s and sle.is_cancelled = 0 and e.serial_no in %s
+			group by e.serial_no having sum(e.qty) not in (0, 1) or max(abs(e.qty)) <> 1""",
+			(ctx.company, sorted(serials)), pluck=True,
+		)
+		checks.append(Check("each serial reconciles to at most one available unit", not imbalanced,
+			", ".join(imbalanced[:5]) or f"{len(serials)} serial numbers checked"))
+	if bundles := owned.get("Serial and Batch Bundle"):
+		broken = []
+		for name in sorted(bundles):
+			doc = frappe.get_doc("Serial and Batch Bundle", name)
+			serials_in_bundle = [row.serial_no for row in doc.entries if row.serial_no]
+			if (
+				not doc.entries or doc.company != ctx.company or doc.item_code not in owned.get("Item", ())
+				or abs(sum(flt(row.qty) for row in doc.entries) - flt(doc.total_qty)) > 0.001
+				or len(serials_in_bundle) != len(set(serials_in_bundle))
+			):
+				broken.append(name)
+		checks.append(Check("bundle quantities reconcile and serials do not repeat within a bundle", not broken,
+			", ".join(broken[:5]) or f"{len(bundles)} bundles"))
+	if assets := owned.get("Asset"):
+		broken = []
+		for name in sorted(assets):
+			doc = frappe.get_doc("Asset", name)
+			schedule_name = frappe.db.get_value("Asset Depreciation Schedule", {"asset": name, "docstatus": 1})
+			schedule = frappe.get_doc("Asset Depreciation Schedule", schedule_name) if schedule_name else None
+			journal = schedule.depreciation_schedule[0].journal_entry if schedule and schedule.depreciation_schedule else None
+			fixed_account = doc.get_fixed_asset_account()
+			capitalized = any(frappe.db.exists("GL Entry", {
+				"voucher_type": doctype, "voucher_no": voucher, "account": fixed_account,
+				"debit": [">", 0], "is_cancelled": 0,
+			}) for doctype, voucher in (
+				("Asset", name), ("Purchase Receipt", doc.purchase_receipt), ("Purchase Invoice", doc.purchase_invoice),
+			) if voucher)
+			moved = any(
+				row.asset == name and row.target_location == doc.location
+				for movement in owned.get("Asset Movement", ())
+				for row in frappe.get_doc("Asset Movement", movement).assets
+			)
+			if (
+				doc.docstatus != 1 or doc.purchase_receipt not in owned.get("Purchase Receipt", ())
+				or doc.asset_category not in owned.get("Asset Category", ()) or not capitalized or not moved
+				or journal not in owned.get("Journal Entry", ())
+				or not frappe.db.exists("GL Entry", {"voucher_type": "Journal Entry", "voucher_no": journal,
+					"is_cancelled": 0, "debit": [">", 0]})
+			):
+				broken.append(name)
+		checks.append(Check("asset receipt, fixed-asset posting, movement and depreciation reconcile", not broken,
+			", ".join(broken[:5]) or f"{len(assets)} assets"))
+	if reconciliations := owned.get("Stock Reconciliation"):
+		broken = []
+		for name in sorted(reconciliations):
+			doc = frappe.get_doc("Stock Reconciliation", name)
+			if doc.docstatus != 1 or any(
+				row.item_code not in owned.get("Item", ()) or flt(row.qty) <= 0 for row in doc.items
+			):
+				broken.append(name)
+		checks.append(Check("stock reconciliations are submitted with generated items", not broken,
+			", ".join(broken[:5]) or f"{len(reconciliations)} reconciliations"))
+	if schedules := owned.get("Maintenance Schedule"):
+		broken = []
+		for name in sorted(schedules):
+			doc = frappe.get_doc("Maintenance Schedule", name)
+			if doc.docstatus != 1 or not doc.schedules or doc.customer not in owned.get("Customer", ()):
+				broken.append(name)
+		checks.append(Check("maintenance schedules have generated visit dates", not broken,
+			", ".join(broken[:5]) or f"{len(schedules)} schedules"))
+	if visits := owned.get("Maintenance Visit"):
+		broken = []
+		for name in sorted(visits):
+			doc = frappe.get_doc("Maintenance Visit", name)
+			consumption = frappe.db.exists("Stock Entry", {
+				"docstatus": 1, "remarks": ["like", f"%{name}%"],
+			})
+			if (
+				doc.docstatus != 1
+				or doc.maintenance_schedule not in owned.get("Maintenance Schedule", ())
+				or not any(row.work_done for row in doc.purposes)
+				or not consumption
+			):
+				broken.append(name)
+		checks.append(Check("maintenance visits link to schedules, work done and spare consumption", not broken,
+			", ".join(broken[:5]) or f"{len(visits)} visits"))
 	return checks
 
 
@@ -370,6 +629,18 @@ def check_reports(ctx) -> Check:
 		"Stock Balance": len(stock_balance(frappe._dict(period))[1]),
 		"Gross Profit": len(gross_profit(frappe._dict(period, group_by="Invoice"))[1]),
 	}
+	if frappe.db.count("Project", {"company": ctx.company}):
+		from erpnext.projects.report.project_summary.project_summary import execute as project_summary
+
+		results["Project Summary"] = len(project_summary(frappe._dict(company=ctx.company))[1])
+	if frappe.db.count("Timesheet", {"company": ctx.company, "docstatus": 1}):
+		from erpnext.projects.report.timesheet_billing_summary.timesheet_billing_summary import (
+			execute as timesheet_billing,
+		)
+
+		results["Timesheet Billing Summary"] = len(
+			timesheet_billing(frappe._dict(company=ctx.company, from_date=ctx.start, to_date=ctx.end))[1]
+		)
 	empty = [name for name, n in results.items() if not n]
 	return Check(
 		"standard reports return rows", not empty, ", ".join(f"{k}: {v}" for k, v in results.items())

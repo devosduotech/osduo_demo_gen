@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.2 (development)
+
+- Added multi-level manufacturing, native subcontracting with supplied stock and process loss, scrap receipts, and linked quality inspections.
+- Added serial and batch inventory scenarios, stock reconciliation, and ERPNext POS openings, returns, promotions, and consolidation.
+- Expanded bidder procurement, project costing and milestone billing, and equipment depreciation and maintenance.
+- Added eligible company-shell reuse and a dedicated-site disposal preflight while retaining registry-only deletion and disabled snapshots.
+
 ## 1.0.0-rc.1 (development)
 
 - Rebranded the derivative as OSDuo DemoGen; added a fresh-install conflict check and attributed upstream and OSDuo contributions.

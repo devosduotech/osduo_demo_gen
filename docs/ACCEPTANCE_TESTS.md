@@ -16,6 +16,8 @@ bench --site demo.localhost set-config -p allow_tests True
 bench --site demo.localhost run-tests --app osduo_demo_gen
 ```
 
+Before running a scenario, enable the v16 features it requires: **Operations and Job Cards** in Manufacturing Settings; **Activate Serial / Batch No for Item** and **Allow to Make Quality Inspection After Purchase or Delivery** in Stock Settings; and **POS Invoice** as the invoice type in POS Settings. The quality setting supports inspections referencing the posted purchase receipt or sales invoice. For the native subcontracting scenario, disable **Auto Create Subcontracting Order** in Buying Settings so DemoGen can register the order it creates. Run the US, UAE and Germany packs on a site without India Compliance.
+
 Take a pre-run baseline of company/default company, watched transactions/ledgers, payment account child rows, tax settings and shared masters. Execute for both legacy India packs, the three Furniture Store locale variants on their corresponding sites, and all new India packs:
 
 ```sh
@@ -27,6 +29,8 @@ bench --site demo.localhost demo-gen uninstall --yes
 ```
 
 For removal, run `demo-gen verify --run DD-RUN-...` after uninstall to check for residual owned records and voucher ledger rows. Compare non-demo values rather than expecting the app to delete the company shell. `tests.smoke.run` compares watched counts outside expected retention; `strict_site_restore: True` reports even those retained differences.
+
+Use medium Electrical Distributor for trading and recovery, plus a medium industry or localized pack for representative volume coverage. Record the exact inputs, planned and completed counts, verification results, cleanup results and any failures. Use a separate isolated site for simultaneous tests.
 
 | Test | Expected result |
 | --- | --- |

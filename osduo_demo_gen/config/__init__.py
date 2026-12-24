@@ -6,9 +6,10 @@ from copy import deepcopy
 CORE = ("selling", "buying", "accounting", "stock")
 SCENARIO_MODULES = {
 	"crm": "crm", "manufacturing": "manufacturing", "quality": "quality",
-	"projects": "projects", "retail": "stock", "service": "selling",
+	"projects": "projects", "retail": "stock", "pos": "pos", "procurement": "buying", "service": "selling",
+	"assets": "assets", "stock_control": "stock", "subcontract": "manufacturing",
 }
-DEPENDENCIES = {"quality": ("manufacturing",)}
+DEPENDENCIES = {"quality": ("manufacturing",), "pos": ("stock", "accounting")}
 LIMITS = {
 	"months": (1, 24), "customers": (2, 200), "suppliers": (1, 60), "items": (1, 300),
 	"sales_invoices": (20, 4000), "purchase_invoices": (1, 1000),
@@ -37,16 +38,17 @@ def selection(pack, modules=None, scenarios=None):
 			not isinstance(override, list) or any(not isinstance(key, str) or key not in choices for key in override)
 		):
 			raise ConfigurationError(f"{label} must be a list chosen from: {', '.join(sorted(choices))}")
-	selected = set(modules) if modules is not None else offered.copy()
+	requested = set(modules) if modules is not None else offered
 	enabled = set(scenarios) if scenarios is not None else {
-		key for key, module in SCENARIO_MODULES.items() if key in specs and module in selected
+		key for key, module in SCENARIO_MODULES.items() if key in specs and module in requested
 	}
-	selected.update(SCENARIO_MODULES[key] for key in enabled)
-	selected.update(CORE)
+	if {"quality", "subcontract"} & enabled:
+		enabled.add("manufacturing")
+	if "pos" in enabled:
+		enabled.add("retail")
+	selected = set(CORE) | {SCENARIO_MODULES[key] for key in enabled}
 	for module in tuple(selected):
 		selected.update(DEPENDENCIES.get(module, ()))
-	if "quality" in enabled:
-		enabled.add("manufacturing")
 	return sorted(selected), sorted(enabled)
 
 
@@ -55,8 +57,11 @@ def configure(pack, size, options=None):
 	options = decode_dataset(options)
 	if options is None:
 		options = {}
-	if not isinstance(options, dict) or set(options) - (LIMITS.keys() | {"modules", "scenarios"}):
+	if not isinstance(options, dict) or set(options) - (LIMITS.keys() | {"modules", "scenarios", "reuse_company"}):
 		raise ConfigurationError("Unknown dataset options; see the user guide.")
+	reuse_company = options.get("reuse_company", False)
+	if type(reuse_company) is not bool:
+		raise ConfigurationError("reuse_company must be a boolean.")
 	modules, scenarios = selection(pack, options.get("modules"), options.get("scenarios"))
 	volumes = {k: options[k] for k in LIMITS if k in options}
 	if volumes and size != "custom":
@@ -83,6 +88,8 @@ def configure(pack, size, options=None):
 			targets = effective["scenarios"].get("retail", [])
 			if targets and not set(targets) <= set(warehouses[:requested]):
 				raise ConfigurationError("Warehouse count excludes an outlet required by the retail scenario.")
+			if "stock_control" in scenarios and requested < 2:
+				raise ConfigurationError("Stock control requires at least two warehouses for its transfer.")
 			effective["company"]["warehouses"] = (
 				warehouses[:requested] + [f"Demo Satellite {i + 1}" for i in range(len(warehouses), requested)]
 			)
@@ -90,6 +97,8 @@ def configure(pack, size, options=None):
 		if "purchase_invoices" in volumes:
 			effective["minimum_purchase_bills"] = volumes["purchase_invoices"]
 	normalized = None
-	if volumes or (modules, scenarios) != selection(pack):
+	if reuse_company or volumes or (modules, scenarios) != selection(pack):
 		normalized = {**volumes, "modules": modules, "scenarios": scenarios}
+		if reuse_company:
+			normalized["reuse_company"] = True
 	return effective, normalized

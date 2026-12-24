@@ -47,6 +47,7 @@ STAGE = {
 	"sales_return": 110,
 	"refund": 120,
 	"quality": 130,
+	"pos": 140,
 }
 BANK_FLOOR = 100_000  # default lowest planned bank balance, and the loan step (pack: banking.cash_floor)
 LOST_QUOTATION_SHARE = 0.25
@@ -171,7 +172,7 @@ def plan_transactions(plan: Plan):
 	terms_days = {d.key: d.params["days"] for d in plan.docs if d.doctype == "Payment Terms Template"}
 	tl = Timeline()
 	crm_masters(plan)
-	projects = project_masters(plan)
+	project_masters(plan)
 
 	plan_sales(ctx, tl, items, customers, terms_days)
 	ensure_open_order(ctx, tl)
@@ -181,7 +182,7 @@ def plan_transactions(plan: Plan):
 	from osduo_demo_gen.planner.supplies import plan_supplies
 
 	plan_supplies(ctx, tl)
-	industry_events(plan, tl, projects)
+	industry_events(plan, tl)
 	ensure_payment_modes(ctx, tl)
 	plan_bank_transfers(ctx, tl)
 	plan_funding(ctx, tl)

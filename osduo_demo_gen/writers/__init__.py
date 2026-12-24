@@ -152,16 +152,18 @@ class ApiWriter:
 		self.stats: dict[str, float] = {"created": 0, "reused": 0, "failed": 0, "skipped": 0, "already": 0, "retried": 0, "transient": 0}
 
 	def build(self, pd: PlannedDoc, done: dict):
-		from osduo_demo_gen.writers import builders, industry
+		from osduo_demo_gen.writers import builders, industry, pos
 
-		module = industry if pd.builder.startswith("demo_") else builders
+		module = pos if pd.builder.startswith("pos_") else industry if pd.builder.startswith("demo_") else builders
 		for attempt in range(1, RETRIES + 1):
 			try:
 				return getattr(module, pd.builder)(resolve(pd.params, done), self.wctx, pd)
 			except Exception as e:
 				frappe.db.rollback()
 				frappe.local.message_log = []
-				if attempt < RETRIES and is_transient(e):
+				# A failed consolidation may already have committed a retryable
+				# closing state and cleared the transaction's checkpoint callback.
+				if pd.builder != "pos_consolidate" and attempt < RETRIES and is_transient(e):
 					self.stats["retried"] += 1
 					if attempt == 4:
 						self.log(f"  {pd.key}: database conflict persists ({e.args[0] if e.args else e}); still retrying")
@@ -194,6 +196,17 @@ class ApiWriter:
 
 			try:
 				with capture_side_effects() as captured:
+					if pd.builder == "pos_consolidate":
+						from osduo_demo_gen.writers.pos import consolidation_documents
+
+						closing_name = resolve(pd.params, done).closing
+
+						def checkpoint():
+							self.run.record_side_effects(captured | consolidation_documents(closing_name))
+							captured.clear()
+
+						# ERPNext commits inline when closing fewer than 10 invoices.
+						frappe.db.before_commit.add(checkpoint)
 					doc = self.build(pd, done)
 			except Exception as e:
 				self.run.record(

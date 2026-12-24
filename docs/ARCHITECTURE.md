@@ -13,6 +13,8 @@
 
 The writer commits a step and its registry row together. Resume indexes live resolved keys; unresolved required steps become a failed or partial outcome. Setup components that require several ERPNext operations use the same registry where possible. Implicit core side effects need their own ownership and acceptance checks.
 
+ERPNext can commit POS consolidation inside the closing-entry submission. DemoGen registers the draft closing entry first and records the merge logs and consolidated Sales Invoices in a before-commit callback. On resume, a submitted closing is reused, or a failed closing is retried through ERPNext. Cleanup uses those registry entries to account for generated stock and GL vouchers.
+
 MariaDB owns the mutation lock for the same session used to write the dataset. `COMMIT` does not release it; loss of the connection does. After acquiring the lock, the next mutation marks old `Running`/`Uninstalling` rows recoverable. Redis worker status is supplemental. See [Security](SECURITY.md) for the limits of the lock and integration boundary.
 
-Industry-specific data is declarative. Shared generators emit ERPNext documents via `writers/industry.py`; localization and trading still use the inherited writers. An adapter must declare its app and DocType dependencies, avoid external calls, preserve registry/transaction semantics, and have runtime cleanup and reconciliation tests before enablement.
+Industry-specific data is declarative. Shared generators emit ERPNext documents via `writers/industry.py` and `writers/pos.py`; localization and trading still use the inherited writers. The optional-app report inspects installed app, DocType and field presence. An optional generator must declare its dependencies, avoid external calls, preserve registry checkpoints, and pass runtime cleanup and reconciliation tests before enablement.

@@ -50,7 +50,8 @@ def expand(pack_id):
 		"lines": [1, 4], "quantity": profile.get("contract_qty", [2, 12]),
 	})
 	pack = {
-		"id": pack_id, "extends": "india_trading", "pack_version": 1,
+		"id": pack_id, "extends": "india_trading",
+		"pack_version": 2,
 		"title": profile["title"], "industry": profile["industry"],
 		"company": {"industry_nouns": [profile["title"]], "warehouses": profile["warehouses"]},
 		"parties": {

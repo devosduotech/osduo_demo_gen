@@ -68,12 +68,23 @@ def outside_references(doc, run_docs: set) -> list[str]:
 		doctype, name = row["reference_doctype"], row["reference_docname"]
 		if doctype in IGNORED_REFERENCES or (doctype, name) in run_docs:
 			continue
+		if doctype == "Bin" and doc.doctype == "Item" and generated_empty_bin(name, doc.name, run_docs):
+			continue
 		if doctype in ledger_fields:
 			voucher = frappe.db.get_value(doctype, name, ledger_fields[doctype])
 			if voucher and (tuple(voucher) in run_docs or tuple(voucher) == (doc.doctype, doc.name)):
 				continue
 		external.add(f"{doctype} {name}")
 	return sorted(external)
+
+
+def generated_empty_bin(name, item, owned):
+	row = frappe.db.get_value("Bin", name, ["item_code", "warehouse", "actual_qty"], as_dict=True)
+	return (
+		row and row.item_code == item and not row.actual_qty
+		and ("Warehouse", row.warehouse) in owned
+		and not frappe.db.exists("Stock Ledger Entry", {"item_code": item, "warehouse": row.warehouse})
+	)
 
 
 def remove_transaction(doctype: str, name: str, run_docs: set, stock: StockTouch):

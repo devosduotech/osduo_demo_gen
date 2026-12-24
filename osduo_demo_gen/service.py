@@ -210,6 +210,11 @@ INPUT_KEYS = (
 
 def validate_new_company(params: dict):
 	"""Reject an existing company when creating a separate demo run."""
+	if (params.get("dataset") or {}).get("reuse_company"):
+		from osduo_demo_gen.setup.shell import check_shell
+
+		check_shell(params)
+		return
 	company = params.get("company")
 	if (
 		company
@@ -419,6 +424,7 @@ def preview(country, pack=None, size="small", seed=1, end_date=None, home_state=
 		"modules": modules, "scenarios": scenarios,
 		"warehouses": data["company"]["warehouses"],
 		"missing_capabilities": missing_capabilities(plan),
+		"optional_adapters": __import__("osduo_demo_gen.optional_adapters", fromlist=["report"]).report(),
 	}
 
 

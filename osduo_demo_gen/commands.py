@@ -13,6 +13,8 @@
 Thin wrappers over osduo_demo_gen.service, like the desk page (api.py).
 """
 
+import json
+
 import click
 from frappe.commands import get_site, pass_context
 
@@ -405,6 +407,19 @@ def uninstall(context, run_name, yes, preview):
 		_log(f"{run.name} uninstalled{_took(run)}")
 
 	_run(context, go)
+
+
+@demo_gen.command("dispose-site")
+@click.option("--confirm-site", required=True, help="Repeat the exact site name to confirm disposal")
+@click.option("--yes", is_flag=True, help="Confirm destruction of demo transactions on this dedicated test site")
+@pass_context
+def dispose_site(context, confirm_site, yes):
+	"""Back up and remove all demo runs on a designated disposable test site."""
+	from osduo_demo_gen.setup.disposal import dispose_site as _dispose
+
+	if not yes:
+		raise click.ClickException("Site disposal requires --yes and --confirm-site <exact site name>.")
+	_run(context, lambda: click.echo(json.dumps(_dispose(confirm_site, log=_log), indent=2)))
 
 
 @demo_gen.group("snapshot")

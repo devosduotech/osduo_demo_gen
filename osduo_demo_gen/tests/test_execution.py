@@ -53,6 +53,8 @@ class TestExecution(UnitTestCase):
 				self.assertEqual(cursor.fetchone()[0], 1)
 				with self.assertRaises(coordinator.DemoDataError), coordinator.site_lock():
 					self.fail("Acquired a lock held by an independent connection")
+				cursor.execute(f"select release_lock({coordinator.LOCK})")
+				self.assertEqual(cursor.fetchone()[0], 1)
 		finally:
 			other.close()
 		self.assertFalse(coordinator.busy())

@@ -2,7 +2,7 @@
 
 OSDuo DemoGen generates fictional ERPNext datasets for demonstrations, evaluation, training and testing. It targets Frappe and ERPNext v16, with India Compliance for INR/GST datasets. It is a GPL-3.0 derivative of [Thava Alagu’s ERPNext Demo Generator](https://github.com/thava/erpnext_demo_gen), maintained by OSDuo Tech LLP. See [NOTICE](NOTICE) and [license.txt](license.txt).
 
-**`v1.0.0-rc.1` development branch — internal acceptance only.** See the [implementation status](docs/IMPLEMENTATION_STATUS.md) and [test results](docs/TEST_RESULTS.md) for the tested scope and open requirements.
+**`v1.0.0-rc.2` development branch — internal acceptance only.** See the [implementation status](docs/IMPLEMENTATION_STATUS.md) and [test results](docs/TEST_RESULTS.md) for the tested scope and open requirements.
 
 ## Quick start
 

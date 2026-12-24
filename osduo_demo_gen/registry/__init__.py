@@ -180,11 +180,15 @@ class Run:
 		if not registered:
 			self.record(plan_key, doctype, name, "Reused")
 
-	def record_side_effects(self, captured, parent):
-		for doctype, name in sorted(captured - {(parent.doctype, parent.name)}):
+	def record_side_effects(self, captured, parent=None):
+		primary = {(parent.doctype, parent.name)} if parent is not None else set()
+		for doctype, name in sorted(captured - primary):
+			key = f"implicit:{doctype}:{name}"
+			if self.get_record(key):
+				continue
 			state = frappe.db.get_value(doctype, name, "docstatus")
 			if state is not None:
-				self.record(f"implicit:{doctype}:{name}", doctype, name, {0: "Created", 1: "Submitted", 2: "Cancelled"}[state])
+				self.record(key, doctype, name, {0: "Created", 1: "Submitted", 2: "Cancelled"}[state])
 
 	def ensure(self, plan_key: str, create: Callable[[], "frappe.model.document.Document"]) -> str:
 		"""Run `create` once per plan key; return the created (or previously created) document name.

@@ -55,7 +55,10 @@ def setup_company(run: Run, pack: dict) -> str:
 	home_state = params.home_state
 	locale = get_locale(pack)
 
-	if params.use_wizard_company:
+	if (params.get("dataset") or {}).get("reuse_company"):
+		company = params.company
+		run.note_reused("setup:company", "Company", company)
+	elif params.use_wizard_company:
 		company = params.company
 	else:
 		company_name = choose_company_name(run, pack)
@@ -64,7 +67,7 @@ def setup_company(run: Run, pack: dict) -> str:
 		def create_company():
 			taken = set(frappe.get_all("Company", pluck="abbr"))
 			abbr = naming.abbreviation(company_name, taken)
-			return frappe.get_doc(
+			doc = frappe.get_doc(
 				{
 					"doctype": "Company",
 					"company_name": company_name,
@@ -73,10 +76,19 @@ def setup_company(run: Run, pack: dict) -> str:
 					"company_description": DEMO_LABEL,
 				}
 			).insert(ignore_permissions=True)
+			# ERPNext adds the new company's Cash mapping while inserting Company.
+			# Capture it in the same transaction as the new shell.
+			mode_rows = frappe.get_all("Mode of Payment Account", filters={"company": doc.name},
+				fields=["name", "default_account"])
+			if mode_rows:
+				run.update_params(company_mode_rows={row.name: row.default_account for row in mode_rows})
+			return doc
 
 		company = run.ensure("setup:company", create_company)
 
 	abbr = frappe.get_cached_value("Company", company, "abbr")
+	if pack.get("scenarios", {}).get("manufacturing"):
+		ensure_operating_account(run, company)
 
 	def create_address():
 		rng = rng_for(run, "company-address")
@@ -128,6 +140,19 @@ def setup_company(run: Run, pack: dict) -> str:
 
 	set_defaults(run, company)
 	return company
+
+
+def ensure_operating_account(run: Run, company: str):
+	if frappe.db.get_value("Company", company, "default_operating_cost_account"):
+		return
+	parent = frappe.db.get_value("Account", {"company": company, "root_type": "Expense", "is_group": 1}, order_by="lft")
+	account = run.ensure("setup:manufacturing:cost-account", lambda: frappe.get_doc({
+		"doctype": "Account", "account_name": "Demo Manufacturing Absorption",
+		"company": company, "parent_account": parent, "root_type": "Expense",
+	}).insert(ignore_permissions=True))
+	frappe.db.set_value("Company", company, "default_operating_cost_account", account)
+	run.update_params(demo_operating_cost_account=account)
+	frappe.db.commit()
 
 
 def ensure_fiscal_year(run: Run, fy_start: date, company: str, locale=None):

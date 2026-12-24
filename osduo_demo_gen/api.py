@@ -89,7 +89,7 @@ def get_install_options() -> dict:
 	"""Countries, their packs, sizes and home states for the install form."""
 	_check()
 	from osduo_demo_gen import service
-	from osduo_demo_gen.config import CORE, LIMITS, selection
+	from osduo_demo_gen.config import CORE, LIMITS, SCENARIO_MODULES, selection
 	from osduo_demo_gen.locales import get_locale
 	from osduo_demo_gen.packs import default_packs, list_packs, load_pack
 
@@ -141,6 +141,7 @@ def get_install_options() -> dict:
 	return {
 		"countries": sorted(countries.values(), key=lambda c: order.index(c["code"]) if c["code"] in order else 99),
 		"limits": LIMITS,
+		"scenario_modules": SCENARIO_MODULES,
 	}
 
 

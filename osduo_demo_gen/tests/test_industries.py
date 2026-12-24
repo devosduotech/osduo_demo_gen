@@ -32,7 +32,8 @@ class TestIndustryPlans(TestCase):
 		cases = {
 			"engineering_manufacturing": {"demo_bom", "demo_work_order", "demo_manufacture", "demo_quality"},
 			"spice_manufacturing": {"demo_batch", "demo_manufacture", "demo_quality"},
-			"multi_outlet_retail": {"demo_outlet_transfer"},
+			"multi_outlet_retail": {"demo_outlet_transfer", "pos_invoice", "pos_return", "pos_consolidate", "pos_pricing_rule"},
+			"metal_fabrication": {"demo_subcontract_order", "demo_subcontract_send", "demo_subcontract_receipt"},
 			"civil_construction": {"demo_project", "demo_task", "demo_project_issue", "demo_service_invoice"},
 			"hotel": {"demo_project", "demo_service_invoice"},
 			"equipment_sales_and_service": {"demo_service_invoice", "demo_warranty"},
@@ -49,6 +50,7 @@ class TestIndustryPlans(TestCase):
 			"modules": [], "scenarios": ["quality"],
 		})
 		self.assertEqual(set(pack["scenarios"]), {"quality", "manufacturing"})
+		self.assertNotIn("crm", stored["modules"])
 		self.assertEqual(configure(raw, "custom", stored)[0], pack)
 		self.assertEqual(len(pack["company"]["warehouses"]), 4)
 		docs = plan(pack, size="custom")
@@ -71,3 +73,23 @@ class TestIndustryPlans(TestCase):
 		pack, _ = configure(load_pack("furniture_store"), "custom", {"purchase_invoices": 70})
 		docs = plan(pack, size="custom")
 		self.assertGreaterEqual(sum(step.builder == "purchase_invoice" for step in docs), 70)
+
+	def test_project_count_drives_cost_centres_and_milestones(self):
+		pack, _ = configure(load_pack("solar_epc"), "custom", {"customers": 3, "projects": 5})
+		docs = plan(pack, size="custom")
+		for builder in ("demo_project", "demo_project_cost_center", "demo_service_invoice"):
+			self.assertEqual(sum(step.builder == builder for step in docs), 5)
+		for step in docs:
+			if step.builder == "demo_service_invoice":
+				self.assertIn(step.params["subcontract_bill"]["$ref"], step.depends_on)
+
+	def test_serial_scenario_requires_distinct_transfer_warehouses(self):
+		raw = load_pack("it_services")
+		with self.assertRaises(ConfigurationError):
+			configure(raw, "custom", {"warehouses": 1})
+		for count in (2, 4):
+			pack, _ = configure(raw, "custom", {"warehouses": count})
+			docs = plan(pack, size="custom")
+			transfer = next(step for step in docs if step.builder == "demo_serial_transfer")
+			warehouses = pack["company"]["warehouses"]
+			self.assertEqual((transfer.params["source"], transfer.params["target"]), (warehouses[0], warehouses[-1]))

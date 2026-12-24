@@ -117,6 +117,7 @@ def customer(p, w, pd):
 				"customer_type": p.type,
 				"customer_group": _group("Customer Group", p.group),
 				"territory": w.territory,
+				"lead_name": p.get("lead"),
 				"payment_terms": p.get("payment_terms"),
 				**w.locale.party_fields(p, w),
 			}
@@ -151,8 +152,17 @@ def item(p, w, pd):
 				"is_stock_item": is_stock,
 				"is_sales_item": p.get("is_sales_item", 1),
 				"include_item_in_manufacturing": int(bool(p.get("manufacturing"))),
+				"is_sub_contracted_item": int(bool(p.get("subcontracted"))),
 				"has_batch_no": int(bool(p.get("batch"))),
 				"create_new_batch": int(bool(p.get("create_batch"))),
+				"has_serial_no": int(bool(p.get("serial"))),
+				"serial_no_series": f"DG-{p['code']}-.######" if p.get("serial") else None,
+				"inspection_required_before_purchase": int(bool(p.get("inspect_purchase"))),
+				"inspection_required_before_delivery": int(bool(p.get("inspect_delivery"))),
+				"is_fixed_asset": int(bool(p.get("asset_category"))),
+				"asset_category": p.get("asset_category"),
+				"auto_create_assets": int(bool(p.get("asset_category"))),
+				"asset_naming_series": "ACC-ASS-.YYYY.-" if p.get("asset_category") else None,
 				"valuation_rate": p.cost,
 				**w.locale.item_fields(p, w),
 				"item_defaults": [defaults],
@@ -372,8 +382,10 @@ def purchase_order(p, w, pd):
 		)
 	doc.schedule_date = p.schedule_date
 	if p.get("project"):
+		center = frappe.db.get_value("Project", p.project, "cost_center")
 		for row in doc.items:
 			row.project = p.project
+			row.cost_center = center
 	_price_list(doc, w)
 	w.locale.purchase_taxes(doc, w)  # India --unregistered: the not-recoverable template
 	return _save(doc, pd, fill_taxes=True)
@@ -382,7 +394,16 @@ def purchase_order(p, w, pd):
 def purchase_receipt(p, w, pd):
 	make_purchase_receipt = mapper("erpnext.buying.doctype.purchase_order.purchase_order", "make_purchase_receipt")
 
-	return _save(make_purchase_receipt(p.purchase_order), pd)
+	doc = make_purchase_receipt(p.purchase_order)
+	if p.get("quantity"):
+		doc.items[0].qty = p.quantity
+	if p.get("batches"):
+		batches = {row["item"]: row["batch"] for row in p.batches}
+		for row in doc.items:
+			if batch := batches.get(row.item_code):
+				row.use_serial_batch_fields = 1
+				row.batch_no = batch
+	return _save(doc, pd)
 
 
 def purchase_invoice(p, w, pd):
@@ -421,6 +442,7 @@ def quotation(p, w, pd):
 			"doctype": "Quotation",
 			"quotation_to": "Customer",
 			"party_name": p.customer,
+			"opportunity": p.get("opportunity"),
 			"company": w.company,
 			"valid_till": frappe.utils.add_days(pd.posting_date, 30),
 			"items": _lines(p.lines, w),

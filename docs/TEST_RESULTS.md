@@ -1,5 +1,54 @@
 # Test results
 
+## RC2 development acceptance
+
+The runs below used the isolated v16 Bench described later on this page, with an end date of `2026-11-08` and seeds 1 or 17. All 25 India packs went through small dataset generation, verification and removal. The matrix reflects successful runs across RC2 development iterations; some packs passed on earlier source before later shared checks were added. **These results do not constitute customer approval.**
+
+| India pack, small | Verification | Removal / residual checks |
+| --- | ---: | --- |
+| Calibration Laboratory | 23/23 | Removed, 2/2 |
+| Catering | 31/31 | Removed, 2/2 |
+| Civil Construction | 23/23 | Removed, 2/2 |
+| Cloud Kitchen | 32/32 | Removed, 2/2 |
+| Electrical Distributor | 23/23 | Removed, 2/2 |
+| Electronics Assembly | 29/29 | Removed, 2/2 |
+| Engineering Manufacturing | 26/26 | Removed, 2/2 |
+| Equipment Assembly | 26/26 | Removed, 2/2 |
+| Equipment Sales & Service | 26/26 | Removed, 2/2 |
+| Food Processing | 30/30 | Removed, 2/2; smoke comparison passed |
+| Furniture Store | 24/24 | Removed, 2/2 |
+| Hotel | 23/23 | Removed, 2/2 |
+| Industrial Distributor | 22/22 | Removed, 2/2 |
+| Industrial EPC | 23/23 | Removed, 2/2 |
+| Interior Construction | 23/23 | Removed, 2/2 |
+| IT Services | 27/27 | Removed, 2/2 |
+| Metal Fabrication | 27/27 | Removed, 2/2 |
+| MEP Contracting | 23/23 | Removed, 2/2 |
+| Multi-outlet Retail | 24/24 | Removed, 2/2 |
+| Plastic Moulding | 26/26 | Removed, 2/2 |
+| Restaurant | 32/32 | Removed, 2/2 |
+| Solar EPC | 23/23 | Removed, 2/2 |
+| Spice Manufacturing | 29/29 | Removed, 2/2 |
+| Supermarket | 24/24 | Removed, 2/2 |
+| Water Treatment EPC | 23/23 | Removed, 2/2 |
+
+| Dataset | Runtime evidence |
+| --- | --- |
+| Civil Construction, retained shell | Same shell and inputs generated a fresh run: 23/23. Removal was killed after the transaction-deletion phase; retry finished and passed 2/2 cleanup checks. |
+| US, UAE and Germany Furniture Store, small | 25/25, 25/25 and 26/26 respectively; backed-up removal on a site without India Compliance. |
+| US Furniture Store, medium | 1,199 planned steps. Concurrent CLI removal was refused. After SIGKILL, same-input resume reused 199 steps and wrote the remaining 1,000. Verification passed 24/24, dedicated-site disposal passed ledger checks, and post-disposal verification passed 2/2. |
+| India Electrical Distributor, medium | 1,480 planned and written, no failed or skipped steps; 22/22 verification and 2/2 cleanup checks. |
+| India Food Processing, medium | 1,797 planned and written, no failed or skipped steps; 30/30 verification and 2/2 cleanup checks, including three batch sales traced to production. The first smoke comparison found a retained implicit Cash mapping. After ownership capture was added, the full medium rerun passed: all watched counts matched outside expected company bootstrap retention. |
+| MariaDB connection loss | A second session could not acquire the live lock. After deliberately closing the owner's session, its next query failed; the second session acquired the released lock. |
+| Desk queue and disposable-site guard | Duplicate Desk queue submission refused. A real RQ worker installed and removed US Furniture Store; verification passed 24/24 and 2/2. The disposal guard refused a temporary manual GL voucher; the test rolled the voucher back. |
+| External references and shared settings | A manual invoice comment blocked cleanup before any removal. After the comment was removed, the manual journal draft survived DemoGen cleanup, the default company and shared payment account rows matched their baseline, and residual verification passed. |
+
+The standalone RC2 run reported **67 tests, 57 passed, 10 skipped** and retained the 12 exact legacy golden-plan matches. The v16 Bench test runner passed **20/20** and **64/64** in its two categories on both the isolated India and non-India sites. Standalone planning generated all **56** medium and large pack/locale combinations; the largest plan was Catering large (26,761 steps). Ruff, Python compilation, JavaScript syntax and whitespace checks passed. The local build produced a `1.0.0rc2` wheel and sdist, with the upstream `NOTICE` in the sdist.
+
+Development retries caught a v16 batch-ledger lookup mismatch and empty quality acceptance limits. The implementation now queries native batch availability and loads the inspection template's numeric limits before supplying measurements. A historical pilot with unregistered native POS consolidation records remains blocked by registry-only cleanup.
+
+## RC1 baseline
+
 ## Standalone
 
 - `python3 -m unittest discover -s osduo_demo_gen/tests`: **65 reported, 55 passed, 10 skipped** under Python 3.14.4, with Frappe and India Compliance absent. Skips cover runtime or India Compliance checks.

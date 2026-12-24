@@ -1,6 +1,6 @@
 # Developer guide
 
-Read [AGENTS.md](../AGENTS.md). Python package version `1.0.0rc1` is the PEP 440 representation of the proposed `v1.0.0-rc.1` release.
+Read [AGENTS.md](../AGENTS.md). Python package version `1.0.0rc2` is the PEP 440 representation of the proposed `v1.0.0-rc.2` release.
 
 ```sh
 python3 -m unittest discover -s osduo_demo_gen/tests

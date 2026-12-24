@@ -94,11 +94,14 @@ def enqueue(action: str, method: str, live_run: str | None = None, **kwargs):
 	from osduo_demo_gen.coordinator import DemoDataError, require_authorized, require_idle
 
 	require_authorized()
-	require_idle()
-	if job_active():
-		raise DemoDataError("A DemoGen job is already queued or running on this site; wait for it to finish")
-	set_live(
-		{
+	lock = frappe.cache.lock(frappe.cache.make_key("demo_gen:enqueue"), timeout=30)
+	if not lock.acquire(blocking=False):
+		raise DemoDataError("Another request is submitting a DemoGen job.")
+	try:
+		require_idle()
+		if job_active():
+			raise DemoDataError("A DemoGen job is already queued or running on this site; wait for it to finish")
+		state = {
 			"action": action,
 			"status": "queued",
 			"user": frappe.session.user,
@@ -106,8 +109,14 @@ def enqueue(action: str, method: str, live_run: str | None = None, **kwargs):
 			"lines": [],
 			"run": live_run,
 		}
-	)
-	frappe.enqueue(method, queue="long", timeout=JOB_TIMEOUT, job_id=JOB_ID, deduplicate=True, **kwargs)
+		set_live(state)
+		try:
+			frappe.enqueue(method, queue="long", timeout=JOB_TIMEOUT, job_id=JOB_ID, deduplicate=True, **kwargs)
+		except Exception:
+			set_live({**state, "status": "failed", "message": "The DemoGen job could not be queued."})
+			raise
+	finally:
+		lock.release()
 
 
 class _JobLog:

@@ -413,6 +413,7 @@ class DemoGenPage {
 					label: __("Company name"),
 					description: __("Leave empty for a generated name"),
 				},
+				{ fieldname: "reuse_company", fieldtype: "Check", label: __("Reuse a verified retained demo company") },
 				{ fieldtype: "Column Break" },
 				{ fieldname: "seed", fieldtype: "Int", label: __("Seed"), default: 1, description: __("Same seed, same data") },
 				{
@@ -524,14 +525,24 @@ class DemoGenPage {
 					.appendTo($section);
 			}
 		}
+		$selection.off(".dgSelection").on("change.dgSelection", "input", () => {
+			const enabled = new Set(p.core_modules);
+			$selection.find('input[data-kind="modules"]:checked').each((_, row) => enabled.add(row.value));
+			$selection.find('input[data-kind="scenarios"]').each((_, row) => {
+				row.disabled = !enabled.has(this.options.scenario_modules[row.value]);
+			});
+			this.on_size();
+		});
 		this.on_size();
 	}
 
 	on_size() {
 		const p = this.pack();
 		const s = p && p.sizes.find((x) => x.size === this.form.get_value("size"));
+		const projects = this.form.get_field("selection").$wrapper
+			.find('input[data-kind="scenarios"][value="projects"]:checked:not(:disabled)').length > 0;
 		for (const key of Object.keys(this.options.limits)) {
-			this.form.set_df_property(key, "hidden", s?.size !== "custom" || (key === "projects" && !p.scenarios.includes("projects")));
+			this.form.set_df_property(key, "hidden", s?.size !== "custom" || (key === "projects" && !projects));
 		}
 		this.$install_card.find(".dg-size").text(s ? __("{0}: {1} months by default. Preview to count planned documents.", [s.size, s.months]) : "");
 		this.$install_card.find(".dg-preview").empty();
@@ -545,14 +556,18 @@ class DemoGenPage {
 		delete values.industry;
 		const pack = this.pack();
 		const dataset = {};
+		if (values.reuse_company) dataset.reuse_company = true;
+		delete values.reuse_company;
 		if (pack.scenarios.length) {
 			const $choices = this.form.get_field("selection").$wrapper;
 			for (const key of ["modules", "scenarios"]) {
-				dataset[key] = $choices.find(`input[data-kind="${key}"]:checked`).map((_, row) => row.value).get();
+				dataset[key] = $choices.find(`input[data-kind="${key}"]:checked:not(:disabled)`).map((_, row) => row.value).get();
 			}
 		}
 		for (const key of Object.keys(this.options.limits)) {
-			if (values.size === "custom" && values[key]) dataset[key] = Number(values[key]);
+			if (values.size === "custom" && values[key] && (key !== "projects" || dataset.scenarios?.includes("projects"))) {
+				dataset[key] = Number(values[key]);
+			}
 			delete values[key];
 		}
 		if (Object.keys(dataset).length) values.dataset = JSON.stringify(dataset);

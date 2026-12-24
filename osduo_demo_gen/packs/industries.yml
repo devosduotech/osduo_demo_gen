@@ -28,6 +28,7 @@ metal_fabrication:
       product: Welded support bracket
       materials: [[Mild steel plate, 72085110, 18, 750, 2], [Welding electrode, 83111000, 18, 64, 4]]
     quality: Bracket diagonal tolerance
+    subcontract: true
 equipment_assembly:
   title: Equipment Assembly
   industry: Manufacturing
@@ -105,6 +106,7 @@ electronics_assembly:
       product: Assembled control module
       materials: [[Bare printed board, 85340000, 18, 190, 1], [Terminal connector, 85369090, 18, 35, 4]]
     quality: Test fixture current reading
+    stock_control: true
 restaurant:
   title: Restaurant
   industry: Hospitality
@@ -117,6 +119,8 @@ restaurant:
   counter_share: 0.65
   scenarios:
     crm: Group dining enquiry
+    retail: [Dining Counter]
+    pos: true
     manufacturing:
       product: Cooked rice prep batch
       shelf_life_days: 2
@@ -147,6 +151,7 @@ catering:
   scenarios:
     crm: Banquet guest count and menu quote
     projects: [Menu approval, Ingredient procurement, Event dispatch, Venue handover]
+    service: {name: Catering event handover, sac: 996334, rate: 18000}
     manufacturing:
       product: Seasoned rice tray batch
       shelf_life_days: 2
@@ -164,6 +169,8 @@ cloud_kitchen:
   counter_share: 0.75
   scenarios:
     crm: Corporate meal subscription enquiry
+    retail: [Pickup Shelf]
+    pos: true
     manufacturing:
       product: Cloud kitchen bowl prep
       shelf_life_days: 2
@@ -207,7 +214,11 @@ mep_contracting:
   scenarios:
     crm: MEP coordinated design enquiry
     projects: [Coordination drawings, Services procurement, Installation zones, Pressure and continuity tests]
-    service: {name: Services testing and commissioning milestone, sac: 995461, rate: 37000}
+    service:
+      name: Services testing and commissioning milestone
+      sac: 995461
+      rate: 37000
+      subcontract: {name: Zone continuity and pressure testing, sac: 998346, rate: 5200, units: 3}
 industrial_epc:
   title: Industrial EPC
   industry: EPC
@@ -220,7 +231,11 @@ industrial_epc:
   scenarios:
     crm: Process plant tender review
     projects: [Process engineering, Long-lead procurement, Skid fabrication, Erection, Commissioning]
-    service: {name: Mechanical completion milestone, sac: 995425, rate: 85000}
+    service:
+      name: Mechanical completion milestone
+      sac: 995425
+      rate: 85000
+      subcontract: {name: Independent weld inspection at skid handover, sac: 998346, rate: 12800, units: 1}
 solar_epc:
   title: Solar EPC
   industry: EPC
@@ -233,7 +248,11 @@ solar_epc:
   scenarios:
     crm: Rooftop survey and capacity bid
     projects: [Yield design, Module procurement, Array installation, Grid synchronisation, Handover]
-    service: {name: Array energisation milestone, sac: 995426, rate: 62000}
+    service:
+      name: Array energisation milestone
+      sac: 995426
+      rate: 62000
+      subcontract: {name: Inverter protection and grid synchronisation testing, sac: 998346, rate: 7400, units: 2}
 water_treatment_epc:
   title: Water Treatment EPC
   industry: EPC
@@ -246,7 +265,11 @@ water_treatment_epc:
   scenarios:
     crm: Inlet water quality and treatment bid
     projects: [Feedwater design, Membrane procurement, Skid installation, Performance testing, Commissioning]
-    service: {name: Treatment performance acceptance milestone, sac: 995429, rate: 74000}
+    service:
+      name: Treatment performance acceptance milestone
+      sac: 995429
+      rate: 74000
+      subcontract: {name: Feedwater and treated-water laboratory testing, sac: 998346, rate: 4300, units: 4}
 supermarket:
   title: Supermarket
   industry: Retail
@@ -259,6 +282,7 @@ supermarket:
   counter_share: 0.8
   scenarios:
     retail: [Shop Floor]
+    pos: true
 multi_outlet_retail:
   title: Multi-outlet Retail
   industry: Retail
@@ -271,6 +295,7 @@ multi_outlet_retail:
   counter_share: 0.72
   scenarios:
     retail: [North Outlet, South Outlet, Airport Outlet]
+    pos: true
 industrial_distributor:
   title: Industrial Distributor
   industry: Distribution
@@ -285,6 +310,7 @@ industrial_distributor:
   scenarios:
     crm: Preventive maintenance spares quotation
     retail: [Service Counter]
+    procurement: true
 equipment_sales_and_service:
   title: Equipment Sales and Service
   industry: Sales and Services
@@ -298,6 +324,7 @@ equipment_sales_and_service:
     crm: Equipment replacement enquiry
     projects: [Site survey, Installation, Acceptance run, Service handover]
     service: {name: Pump preventive maintenance, sac: 998719, rate: 7800, warranty: true}
+    assets: true
 calibration_laboratory:
   title: Calibration Laboratory
   industry: Sales and Services
@@ -324,3 +351,4 @@ it_services:
     crm: Managed service request
     projects: [Discovery, Configuration, Integration testing, Go-live, Hypercare]
     service: {name: Implementation and technical support, sac: 998313, rate: 22000}
+    stock_control: true

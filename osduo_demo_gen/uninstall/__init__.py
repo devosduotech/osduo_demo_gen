@@ -96,6 +96,13 @@ def uninstall_run(run, log=print):
 		for conflict in conflicts:
 			log(f"Retained: {conflict}")
 	else:
+		from osduo_demo_gen.setup.shell import footprint
+
+		if run.doc.company and not run.params.get("use_wizard_company") and frappe.db.exists("Company", run.doc.company):
+			try:
+				run.update_params(shell_footprint=footprint(run.doc.company))
+			except DemoDataError as e:
+				log(f"Company shell will not be eligible for reuse: {e}")
 		run.set_status("Uninstalled", error="", totals=True)
 	return conflicts
 
@@ -115,11 +122,15 @@ def restore_settings(run):
 		banking = run.params.get("banking") or {}
 		if banking.get("set_default_bank") and frappe.db.get_value("Company", company, "default_bank_account") == banking.get("bank_ledger"):
 			frappe.db.set_value("Company", company, "default_bank_account", banking.get("previous_default_bank"))
-		for name, account in (banking.get("mode_rows") or {}).items():
+		mode_rows = {**(run.params.get("company_mode_rows") or {}), **(banking.get("mode_rows") or {})}
+		for name, account in mode_rows.items():
 			frappe.db.delete("Mode of Payment Account", {"name": name, "company": company, "default_account": account})
 		current = frappe.db.get_value("Company", company, ["gstin", "gst_category"], as_dict=True) if run.params.get("company_fields_after") else None
 		if current and current == run.params.get("company_fields_after"):
 			frappe.db.set_value("Company", company, run.params["company_fields_before"])
+		operating = run.params.get("demo_operating_cost_account")
+		if operating and frappe.db.get_value("Company", company, "default_operating_cost_account") == operating:
+			frappe.db.set_value("Company", company, "default_operating_cost_account", None)
 
 	for field, value in (run.params.get("gst_settings") or {}).items():
 		if frappe.db.get_single_value("GST Settings", field) == 1:
@@ -129,7 +140,7 @@ def restore_settings(run):
 
 def delete_registered(run, log):
 	skipped = []
-	records = owned_records(run)
+	records = sorted(owned_records(run), key=lambda row: row.ref_doctype != "Opportunity")
 	owned = {(row.ref_doctype, row.ref_name) for row in records}
 	party_children = []
 	for rec in records:
@@ -184,7 +195,7 @@ def check_party_children(doctype, name, owned):
 			raise frappe.LinkExistsError(f"Unregistered {link.parenttype} {link.parent} links to this party.")
 		child = frappe.get_doc(link.parenttype, link.parent)
 		references = get_linked_docs(child) + get_dynamic_linked_docs(child)
-		if len(child.links) != 1 or any(
+		if any((row.link_doctype, row.link_name) not in owned for row in child.links) or any(
 			(row["reference_doctype"], row["reference_docname"]) not in owned for row in references
 		):
 			raise frappe.LinkExistsError(f"{link.parenttype} {link.parent} has references outside this party.")

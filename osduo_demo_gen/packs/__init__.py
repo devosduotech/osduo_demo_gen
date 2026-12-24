@@ -203,6 +203,8 @@ def _validate_scenarios(errors, scenarios, company):
 		return
 	_check(errors, not set(scenarios) - SCENARIO_MODULES.keys(), "scenarios", "unknown scenario")
 	_check(errors, "quality" not in scenarios or "manufacturing" in scenarios, "scenarios.quality", "needs manufacturing")
+	_check(errors, "subcontract" not in scenarios or "manufacturing" in scenarios,
+		"scenarios.subcontract", "needs manufacturing")
 	for key in ("crm", "quality"):
 		if key in scenarios:
 			_check(errors, _is_str(scenarios[key]), f"scenarios.{key}", "needs a label")
@@ -231,6 +233,15 @@ def _validate_scenarios(errors, scenarios, company):
 		ok = isinstance(spec, dict) and _is_str(spec.get("name")) and _is_int(spec.get("rate"), 1)
 		ok = ok and str(spec.get("sac")).isdigit() and len(str(spec["sac"])) == 6
 		_check(errors, ok, "scenarios.service", "needs name, six-digit SAC and positive rate")
+		if ok and (subcontract := spec.get("subcontract")) is not None:
+			valid = (
+				isinstance(subcontract, dict) and _is_str(subcontract.get("name"))
+				and _is_int(subcontract.get("rate"), 1) and _is_int(subcontract.get("units"), 1)
+				and str(subcontract.get("sac")).isdigit() and len(str(subcontract["sac"])) == 6
+				and "projects" in scenarios
+			)
+			_check(errors, valid, "scenarios.service.subcontract",
+				"needs projects, a name, six-digit SAC, positive rate and units")
 
 
 def _validate_company(e, company):

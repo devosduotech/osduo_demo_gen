@@ -164,6 +164,15 @@ def plan_customers(plan: Plan):
 			term = weighted(rng, channel["payment"])
 			if term in TERM_DAYS:
 				params["payment_terms"] = ref(f"M:terms:{term}")
+		crm = pack.get("scenarios", {}).get("crm")
+		if crm and i == n_b2c and params["type"] == "Company":
+			lead = plan.add("M:lead:conversion", "Lead", "demo_lead", {
+				"name": params["contact"]["first_name"], "company_name": params["name"],
+			})
+			plan.add("M:opportunity:conversion", "Opportunity", "demo_opportunity", {
+				"party_type": "Lead", "party": ref(lead), "status": "Open", "title": crm,
+			}, posting_date=ctx.start_date)
+			params["lead"] = ref(lead)
 		plan.add(key, "Customer", "customer", params)
 	ensure_channel_members(plan)
 

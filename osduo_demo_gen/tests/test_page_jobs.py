@@ -39,6 +39,8 @@ class TestPageJobs(UnitTestCase):
 			self.skipTest("requires an authorized ERPNext site")
 		if active_runs():
 			self.skipTest("a demo run is installed on this site; the test needs none")
+		fields = ["name", "parent", "company", "default_account"]
+		payment_mappings = frappe.get_all("Mode of Payment Account", fields=fields, order_by="name")
 		jobs.set_live({"action": "install", "status": "queued", "user": frappe.session.user, "lines": []}, publish=False)
 		jobs.install_job(country=country_for_site(), size="small", seed=5, force=True)
 
@@ -65,6 +67,7 @@ class TestPageJobs(UnitTestCase):
 		self.assertEqual(live.get("status"), "done", live.get("error"))
 		self.assertEqual(live.get("action"), "uninstall")
 		self.assertEqual(frappe.db.get_value("Demo Data Run", run.name, "status"), "Uninstalled")
+		self.assertEqual(payment_mappings, frappe.get_all("Mode of Payment Account", fields=fields, order_by="name"))
 		for record in reused:
 			self.assertTrue(frappe.db.exists(record.ref_doctype, record.ref_name), record.ref_name)
 		checks = api.verify(run.name)["checks"]

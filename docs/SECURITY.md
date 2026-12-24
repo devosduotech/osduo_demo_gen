@@ -20,4 +20,19 @@ Restart long-lived processes after site configuration changes. Disablement is no
 
 The lock serializes DemoGen operations on one MariaDB primary. It does not block general ERPNext users, database maintenance, replication failover, or third-party app writes. Keep the site quiescent for cleanup. Registry-owned vouchers are removed with their associated ledger rows, and stock affected by removal is settled. External references and shared stock pairs block cleanup. Unregistered company shell/accounts are retained because ERPNext Company deletion can cascade into manually created data. Database backups live under site-private backup storage and must be handled as sensitive files.
 
+Mutation SQL and the advisory lock use the same MariaDB session, with driver auto-reconnect disabled while held. Desk enqueue requests additionally serialize their queue status updates in Redis. A queued job still needs to acquire the MariaDB lock when it starts; a CLI mutation may get there first. References are checked at preview and again during deletion. ERPNext users and other apps can write independently of this advisory lock, so the check is not a substitute for stopping other writers during cleanup.
+
 Snapshot creation, raw SQL restoration and auto-publishing are disabled. Treat old upstream artifacts as untrusted SQL and do not restore them using this app. New-site credentials belong in interactive prompts or the operator’s secrets system.
+
+Private snapshots remain disabled pending an authenticated manifest and restore validation, a destination authorization check independent of the incoming database, and a tested backup and recovery procedure. The retained-site command does not consume snapshot files.
+
+## Dedicated-site disposal
+
+Only on a dedicated, egress-isolated test site, explicitly designate it and repeat its exact name:
+
+```sh
+bench --site demo.localhost set-config -p osduo_demo_gen_disposable_site 1
+bench --site demo.localhost demo-gen dispose-site --yes --confirm-site demo.localhost
+```
+
+The command holds the normal site lock, checks for unowned ledger vouchers in demo companies, invokes backed-up registry-only cleanup and verifies that the demo companies have no remaining GL, stock or payment ledger entries. Manual references can still block cleanup. Company shells and unrelated site records are retained. If an empty environment is required, provision a fresh isolated site using the normal Bench procedure.

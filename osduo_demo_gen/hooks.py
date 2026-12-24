@@ -27,8 +27,21 @@ add_to_apps_screen = [
 setup_wizard_complete = "osduo_demo_gen.api.after_setup_wizard"
 doc_events = {
 	"Item Price": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Job Card": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"POS Invoice Merge Log": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Sales Invoice": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Task": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Asset": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Asset Movement": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Asset Depreciation Schedule": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
 	"Repost Item Valuation": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
 	"Serial and Batch Bundle": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Event": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Maintenance Schedule": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Maintenance Visit": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Warehouse": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Subcontracting Order": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	"Subcontracting Receipt": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
 }
 
 # The dock, the rail down the left of the desk, is a document rather than a hook. Author it in
