@@ -41,6 +41,8 @@ def check_integrations():
 	for doctype, filters, action in (
 		("Webhook", {"enabled": 1}, "Disable enabled Webhooks or use a separate demo site."),
 		("Payment Gateway Account", {}, "Use a demo site without Payment Gateway Accounts."),
+		("Google Calendar", {"push_to_google_calendar": 1}, "Turn off Push to Google Calendar on the demo site."),
+		("Google Contacts", {"push_to_google_contacts": 1}, "Turn off Push to Google Contacts on the demo site."),
 		("Workflow", {"is_active": 1, "send_email_alert": 1}, "Turn off email alerts for active Workflows."),
 		("Flow Trigger", {"enabled": 1, "event": "DocType Event"}, "Disable enabled DocType Event Flow Triggers."),
 	):

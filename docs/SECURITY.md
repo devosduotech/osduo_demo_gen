@@ -17,7 +17,7 @@ The legacy `osduo_demo_gen_egress_isolated` key is ignored, whether absent, `0`,
 ## Integration safeguards
 
 - DemoGen mutes Frappe email and suppresses email queue activity in its execution context. Its in-app Notification Log jobs run inline so a separate worker cannot send follow-up emails without those flags. The flags are restored when execution ends.
-- Disable enabled Webhooks, GST **Enable API**, payment gateway accounts, email alerts on active Workflows, and enabled DocType Event Flow Triggers on the demo site. Active document and permission-query Server Scripts also block mutations when server scripting is on.
+- Disable enabled Webhooks, GST **Enable API**, payment gateway accounts, Google Calendar and Contacts push, email alerts on active Workflows, and enabled DocType Event Flow Triggers on the demo site. Active document and permission-query Server Scripts also block mutations when server scripting is on.
 - Standard ERPNext email rules for document events are covered by email suppression. Harmless System Notification rules are permitted. A scheduled System Notification can generate email outside the active run; it blocks when an outgoing account is enabled. Other enabled outbound or unsupported notification channels (such as SMS or WhatsApp) block rather than being switched off by the app.
 - An installed companion app is not in itself a blocker. Unreviewed apps that register document hooks, DocType controller overrides/extensions or background job hooks block mutations because DemoGen cannot reliably isolate their effects. The Desk page reports the detected configuration or capability.
 

@@ -121,7 +121,7 @@ class TestExecution(UnitTestCase):
 				coordinator.check_integrations()
 
 	def test_known_outbound_configurations_are_refused(self):
-		for doctype in ("Payment Gateway Account", "Workflow", "Flow Trigger", "Server Script"):
+		for doctype in ("Payment Gateway Account", "Google Calendar", "Google Contacts", "Workflow", "Flow Trigger", "Server Script"):
 			with (
 				self.subTest(doctype=doctype),
 				patch.dict(frappe.conf, {"server_script_enabled": 1}),
