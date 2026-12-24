@@ -3,11 +3,15 @@
 import signal
 from contextlib import contextmanager
 from functools import wraps
-from threading import current_thread, main_thread
+from threading import Lock, current_thread, main_thread
 
 import frappe
 
 LOCK = "concat('osduo-demogen:', md5(database()))"
+_mail_lock = Lock()
+_mail_users = 0
+_original_mail_process = None
+_MUTE_QUEUE_FLAG = "osduo_demo_gen_mute_email_queue"
 
 
 class DemoDataError(Exception):
@@ -91,15 +95,47 @@ def _active_record(doctype, filters):
 
 @contextmanager
 def isolated_flags():
-	names = {"mute_emails": True, "disable_email_queue": True}
+	names = {"mute_emails": True, "disable_email_queue": True, _MUTE_QUEUE_FLAG: True}
 	before = {name: frappe.flags[name] for name in names if name in frappe.flags}
 	frappe.flags.update(names)
 	try:
-		yield
+		with _guard_mail_queue():
+			yield
 	finally:
 		for name in names:
 			frappe.flags.pop(name, None)
 		frappe.flags.update(before)
+
+
+def _guarded_mail_process(original):
+	@wraps(original)
+	def process(*args, **kwargs):
+		if getattr(frappe.local, "flags", {}).get(_MUTE_QUEUE_FLAG):
+			return None
+		return original(*args, **kwargs)
+
+	return process
+
+
+@contextmanager
+def _guard_mail_queue():
+	"""Mute Frappe v16's queue builder as well as delivery, only for this execution."""
+	from frappe.email.doctype.email_queue.email_queue import QueueBuilder
+
+	global _mail_users, _original_mail_process
+	with _mail_lock:
+		if not _mail_users:
+			_original_mail_process = QueueBuilder.process
+			QueueBuilder.process = _guarded_mail_process(_original_mail_process)
+		_mail_users += 1
+	try:
+		yield
+	finally:
+		with _mail_lock:
+			_mail_users -= 1
+			if not _mail_users:
+				QueueBuilder.process = _original_mail_process
+				_original_mail_process = None
 
 
 @contextmanager

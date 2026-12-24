@@ -164,10 +164,19 @@ class TestExecution(UnitTestCase):
 			enqueue.assert_called_with(name, enqueue_after_commit=True)
 
 	def test_demo_email_does_not_create_an_outgoing_queue_record(self):
-		subject = "DemoGen email suppression test"
-		with coordinator.isolated_flags(), patch.dict(frappe.conf, {"mute_emails": 0}):
-			frappe.sendmail(recipients=["test@example.invalid"], subject=subject, message="Test")
-		self.assertFalse(frappe.db.exists("Email Queue", {"subject": subject}))
+		from frappe.email.doctype.email_queue.email_queue import QueueBuilder
+
+		before = frappe.db.count("Email Queue")
+		with patch.object(QueueBuilder, "process", return_value="unrelated queue") as original:
+			with coordinator.isolated_flags(), patch.dict(frappe.conf, {"mute_emails": 0}):
+				result = frappe.sendmail(recipients=["test@example.invalid"], message="Test")
+				self.assertIsNone(result)
+				self.assertIsNone(QueueBuilder.process(Mock()))
+				original.assert_not_called()
+				with patch.dict(frappe.flags, {coordinator._MUTE_QUEUE_FLAG: False}):
+					self.assertEqual(QueueBuilder.process(Mock()), "unrelated queue")
+			self.assertIs(QueueBuilder.process, original)
+		self.assertEqual(frappe.db.count("Email Queue"), before)
 
 	def test_optional_adapter_limitations_are_independent_of_installed_schemas(self):
 		with (
