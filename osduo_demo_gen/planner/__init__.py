@@ -58,6 +58,7 @@ class PlanContext:
 	start_date: date
 	end_date: date
 	sales_tax: bool = True  # False for a company not registered for sales tax (--unregistered)
+	kamra_enabled: bool = False  # add the Kamra PMS property-and-stays dataset when kamra is installed
 
 	@property
 	def size(self) -> dict:
@@ -109,4 +110,8 @@ def make_plan(ctx: PlanContext) -> list[PlannedDoc]:
 	from osduo_demo_gen.planner.transactions import plan_transactions
 
 	plan_transactions(plan)
+	if ctx.kamra_enabled:
+		from osduo_demo_gen.planner.kamra import plan_kamra
+
+		plan_kamra(plan)
 	return plan.docs

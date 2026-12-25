@@ -1,5 +1,18 @@
 # Test results
 
+For the unreleased core Kamra PMS extension, the standalone suite passed
+58 tests (11 skipped), including the legacy golden plans and deterministic
+Kamra planning. The India `hotel` preview on a site without Kamra kept its
+406-step ERPNext-only plan.
+
+On the isolated `rc2-projects.localhost` Bench with Kamra 2.8.13 and `payments`,
+the small India `hotel` run `DD-RUN-00078` (seed 17, end date 2026-12-25)
+completed all 475 plan steps. It generated 12 rooms, 4 room types, 3 rate plans,
+18 reservations, 12 settled invoices, 3 open folios and 43 registered folio
+ledger entries. Install verification passed 23/23 and cleanup verification
+passed 2/2. No generated Kamra records remained in the checked DocTypes;
+Email Queue stayed at zero.
+
 Release checks for v16.1.0 are recorded separately against the tested Git commit. The deployment-policy correction, reviewed companion hook scoping (including `kamra` and `payments`) and install-time demo-site configuration were validated at `913d40c0705b68c54d527b289835dc7590805be6`: standalone **68 run, 57 passed, 11 skipped**; Bench **35/35** and **64/64** with site email muting disabled and the legacy egress flag absent, including focused tests that `hrms`, `crm`, `kamra` and `payments` hooks are scoped out only during a mutation while unknown companion hooks still block, and that install-time configuration authorizes the site and clears real Webhook, Notification and GST API blockers; CLI `demo-gen configure` and `after_install` checks; focused worker authorization and Webhook guard checks; an inline System Notification probe confirming no Email Queue row and no HTTP or SMTP calls; three-month Spice Manufacturing **30/30** verification and **2/2** cleanup checks with 438 steps; India `hotel` small **23/23** verification and **2/2** cleanup checks with 406 steps; six-month custom Furniture Store **22/22** verification and **2/2** cleanup checks with 339 steps. Smoke runs left the Email Queue count unchanged at zero and used the legacy egress flag absent or `0`. The RC1 and RC2 records below are historical and do not represent reruns on v16.1.0.
 
 ## RC2 development acceptance

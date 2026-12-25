@@ -44,6 +44,7 @@ class WriteContext:
 	bank_ledger: str = ""
 	cash_account: str = ""
 	accounts: dict = field(default_factory=dict)  # role (main, collection) -> {ledger, bank_account}
+	run_name: str = ""
 
 	@classmethod
 	def for_run(cls, run: Run, pack: dict, start_date: date) -> "WriteContext":
@@ -53,6 +54,7 @@ class WriteContext:
 		abbr = frappe.get_cached_value("Company", company, "abbr")
 		locale = get_locale(pack)
 		return cls(
+			run_name=run.name,
 			company=company,
 			abbr=abbr,
 			default_warehouse=f"{pack['company']['warehouses'][0]} - {abbr}",
@@ -152,9 +154,14 @@ class ApiWriter:
 		self.stats: dict[str, float] = {"created": 0, "reused": 0, "failed": 0, "skipped": 0, "already": 0, "retried": 0, "transient": 0}
 
 	def build(self, pd: PlannedDoc, done: dict):
-		from osduo_demo_gen.writers import builders, industry, pos
+		from osduo_demo_gen.writers import builders, industry, kamra, pos
 
-		module = pos if pd.builder.startswith("pos_") else industry if pd.builder.startswith("demo_") else builders
+		module = (
+			pos if pd.builder.startswith("pos_")
+			else industry if pd.builder.startswith("demo_")
+			else kamra if pd.builder.startswith("kamra_")
+			else builders
+		)
 		for attempt in range(1, RETRIES + 1):
 			try:
 				return getattr(module, pd.builder)(resolve(pd.params, done), self.wctx, pd)

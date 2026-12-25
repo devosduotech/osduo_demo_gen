@@ -25,6 +25,10 @@ add_to_apps_screen = [
 ]
 
 setup_wizard_complete = "osduo_demo_gen.api.after_setup_wizard"
+_KAMRA_SIDE_EFFECTS = (
+	"Agent Action Log", "Folio", "Folio Ledger Entry", "Housekeeping Task",
+	"Loyalty Point Entry", "Property Setting", "Sellable Unit",
+)
 doc_events = {
 	"Item Price": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
 	"Job Card": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
@@ -42,6 +46,10 @@ doc_events = {
 	"Warehouse": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
 	"Subcontracting Order": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
 	"Subcontracting Receipt": {"after_insert": "osduo_demo_gen.registry.capture_insert"},
+	**{
+		doctype: {"after_insert": "osduo_demo_gen.registry.capture_insert"}
+		for doctype in _KAMRA_SIDE_EFFECTS
+	},
 }
 
 # The dock, the rail down the left of the desk, is a document rather than a hook. Author it in

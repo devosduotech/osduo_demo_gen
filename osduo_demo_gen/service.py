@@ -175,6 +175,8 @@ def resolve_params(
 		"fictitious_gstin": False,  # India wizard mode: set by check_wizard_company
 		"dataset": dataset,
 	}
+	if pack_id == "hotel" and locale.code == "IN":
+		params["kamra_enabled"] = "kamra" in frappe.get_installed_apps()
 	if use_wizard_company and not WIZARD_COMPANY_SUPPORTED:
 		raise DemoDataError(
 			"--use-wizard-company is not available yet: removing demo transactions from your own "
@@ -305,7 +307,7 @@ def install(
 	for w in warnings:
 		log(f"Warning (--force): {w}")
 	run = find_resumable(params)
-	plan = make_dataset_plan(params, pack_data)
+	plan = make_dataset_plan(run.params if run else params, pack_data)
 	from osduo_demo_gen.adapters import missing_capabilities
 
 	if problems := missing_capabilities(plan):
@@ -387,8 +389,13 @@ def make_dataset_plan(params, pack):
 	from osduo_demo_gen.planner import PlanContext, PlanError, make_plan
 
 	start, end = date_range(to_date(params["end_date"]), params["months"])
-	ctx = PlanContext(pack, params["size"], params["seed"], params["home_state"], start, end)
-	ctx.sales_tax = params.get("registration", "registered") == "registered"
+	ctx = PlanContext(
+		pack, params["size"], params["seed"], params["home_state"], start, end,
+		sales_tax=params.get("registration", "registered") == "registered",
+		kamra_enabled=bool(params.get("kamra_enabled")),
+	)
+	if ctx.kamra_enabled and "kamra" not in frappe.get_installed_apps():
+		raise DemoDataError("This demo run requires Kamra PMS to be installed.")
 	try:
 		plan = make_plan(ctx)
 	except PlanError as e:

@@ -30,6 +30,12 @@ bench --site demo.localhost demo-gen uninstall --yes
 
 For removal, run `demo-gen verify --run DD-RUN-...` after uninstall to check for residual owned records and voucher ledger rows. Compare non-demo values rather than expecting the app to delete the company shell. `tests.smoke.run` compares watched counts outside expected retention; `strict_site_restore: True` reports even those retained differences.
 
+For the Kamra extension, run the small India `hotel` pack on an isolated site
+with `kamra`, `payments` and `pause_scheduler: 1`. Check for 12 rooms, 4 room
+types, 3 rate plans, 18 reservations, 12 settled folios and 3 open folios.
+Confirm the generated folio ledger entries appear in the ownership registry,
+then uninstall and compare the PMS and Email Queue counts to the baseline.
+
 Use medium Electrical Distributor for trading and recovery, plus a medium industry or localized pack for representative volume coverage. Record the exact inputs, planned and completed counts, verification results, cleanup results and any failures. Use a separate isolated site for simultaneous tests.
 
 | Test | Expected result |

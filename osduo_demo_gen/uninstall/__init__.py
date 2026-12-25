@@ -35,7 +35,11 @@ def preview(run):
 				check_party_children(r.ref_doctype, r.ref_name, owned_names)
 			except frappe.LinkExistsError as e:
 				conflicts.append(f"{r.ref_doctype} {r.ref_name}: {e}")
-		if r.ref_doctype == "Company" or not frappe.get_meta(r.ref_doctype).is_submittable:
+		meta = frappe.get_meta(r.ref_doctype)
+		# Check Kamra's linked bills and ledgers together before deleting
+		# any of them. A manual reference can retain the whole run.
+		kamra_owned = run.params.get("kamra_enabled") and meta.module == "Kamra"
+		if r.ref_doctype == "Company" or not (meta.is_submittable or kamra_owned):
 			continue
 		if frappe.db.exists(r.ref_doctype, r.ref_name):
 			refs = outside_references(frappe.get_doc(r.ref_doctype, r.ref_name), owned_names)

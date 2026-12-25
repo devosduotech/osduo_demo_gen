@@ -1,4 +1,13 @@
-# OSDuo DemoGen v16.1.0
+# OSDuo DemoGen release notes
+
+## v16.1.1 (unreleased)
+
+The India `hotel` pack now includes [core Kamra PMS demo data](KAMRA_PMS.md)
+when Kamra is installed. It creates rooms, room types, rate plans, reservations,
+open folios and settled guest invoices. Existing pack plans are unchanged when
+Kamra is absent.
+
+## v16.1.0
 
 **Realistic Business Data. Ready for Demonstration.**
 

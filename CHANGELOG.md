@@ -1,5 +1,9 @@
 # Changelog
 
+## 16.1.1 (unreleased)
+
+- The India `hotel` pack automatically generates a Kamra property, rooms, room types, rate plans, reservations and guest folios when Kamra is installed. Kamra posts charges and payments through its own ledger APIs. The DemoGen registry tracks generated records for removal.
+
 ## 16.1.0
 
 - Freezes the RC2 functionality as the initial public version for dedicated ERPNext v16 demo and evaluation sites.

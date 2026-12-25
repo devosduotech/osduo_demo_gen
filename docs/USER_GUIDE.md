@@ -4,6 +4,8 @@ Use a demonstration, trial, or test site. Installation authorizes the site and c
 
 Open **OSDuo DemoGen** in Desk as a System Manager, select country, industry/pack and size, and preview the plan. Currency follows the locale. The preview reports planned steps by DocType, resolved modules/scenarios and operational warehouses. Company setup and implicit ERPNext records are additional.
 
+On sites with Kamra installed, the India `hotel` pack also generates [Kamra PMS demo data](KAMRA_PMS.md).
+
 | Size | Months | Volumes |
 | --- | ---: | --- |
 | Small | 3 | Pack small defaults |
