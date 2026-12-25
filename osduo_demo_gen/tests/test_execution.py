@@ -125,10 +125,16 @@ class TestExecution(UnitTestCase):
 			doc_events={
 				"Company": ["hrms.overrides.company.make_company_fixtures", "frappe.erpnext.company.validate"],
 				"Sales Order": ["crm.integrations.erpnext.deal_outcomes.sales_order_submitted"],
+				"Reservation": ["kamra.channel_manager.on_reservation_change", "kamra.webhooks.on_reservation_insert"],
+				"*": {"before_validate": "kamra.guest_contact.keep_hidden_contact"},
 			},
 			override_doctype_class={"Payment Entry": "hrms.overrides.employee_payment_entry.EmployeePaymentEntry"},
-			extend_doctype_class={"Assignment Rule": ["crm.overrides.assignment_rule.CRMAssignmentRule"]},
-			before_job=["crm.utils.before_job"],
+			extend_doctype_class={
+				"Assignment Rule": ["crm.overrides.assignment_rule.CRMAssignmentRule"],
+				"File": "kamra.authz.GuestFile",
+				"Web Form": "payments.overrides.payment_webform.PaymentWebForm",
+			},
+			before_job=["crm.utils.before_job", "kamra.session_guard.skip_job_of_disabled_user"],
 			after_job=["hrms.telemetry.after_job"],
 		)
 		def load_hooks(hook=None, default="_KEEP_DEFAULT_LIST", app_name=None):
@@ -139,7 +145,9 @@ class TestExecution(UnitTestCase):
 			return hooks
 
 		with (
-			patch.object(frappe, "get_installed_apps", return_value=["frappe", "erpnext", "hrms", "crm"]),
+			patch.object(frappe, "get_installed_apps", return_value=[
+				"frappe", "erpnext", "hrms", "crm", "kamra", "payments",
+			]),
 			patch.object(coordinator, "_active_record", return_value=None),
 			patch.object(frappe, "get_all", return_value=[]),
 			patch.object(frappe, "get_hooks", side_effect=load_hooks),
@@ -164,7 +172,9 @@ class TestExecution(UnitTestCase):
 
 	def test_unknown_companion_hooks_still_block_with_reviewed_companions_installed(self):
 		with (
-			patch.object(frappe, "get_installed_apps", return_value=["frappe", "erpnext", "hrms", "crm", "unknown_app"]),
+			patch.object(frappe, "get_installed_apps", return_value=[
+				"frappe", "erpnext", "hrms", "crm", "kamra", "payments", "unknown_app",
+			]),
 			patch.object(coordinator, "_active_record", return_value=None),
 			patch.object(frappe, "get_all", return_value=[]),
 			patch.object(frappe, "get_hooks", return_value=frappe._dict(

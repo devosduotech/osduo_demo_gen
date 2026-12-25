@@ -1,6 +1,6 @@
 # Install OSDuo DemoGen v16.1.0
 
-Requirements: Frappe Framework v16, ERPNext v16, Python 3.14, MariaDB, Redis. Install matching India Compliance v16 for India; install the other localizations on separate sites without India Compliance. HRMS and Frappe CRM are optional installed companions, not generation requirements.
+Requirements: Frappe Framework v16, ERPNext v16, Python 3.14, MariaDB, Redis. Install matching India Compliance v16 for India; install the other localizations on separate sites without India Compliance. HRMS, Frappe CRM and Kamra PMS (with `payments`) are optional reviewed companions, not generation requirements.
 
 On an Internet-connected or offline Bench, shared or dedicated, get the apps and create a separate demo or test site:
 

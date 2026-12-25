@@ -16,7 +16,10 @@ _original_mail_process = None
 _MUTE_QUEUE_FLAG = "osduo_demo_gen_mute_email_queue"
 # Companion apps reviewed for scoped hook suppression during demo mutations only.
 # Their hooks are active again as soon as the mutation finishes.
-REVIEWED_COMPANIONS = frozenset({"hrms", "crm"})
+# kamra (Kamra PMS) and its required payments app were reviewed for the India hotel
+# pack; Kamra's outbound channel/webhook hooks are on Kamra DocTypes and are
+# suppressed during mutations. Scheduled/request-context hooks remain the operator's.
+REVIEWED_COMPANIONS = frozenset({"hrms", "crm", "kamra", "payments"})
 SCOPED_HOOKS = ("doc_events", "override_doctype_class", "extend_doctype_class", "before_job", "after_job")
 _companion_scope = ContextVar("demogen_companion_hooks", default=False)
 _companion_lock = Lock()
